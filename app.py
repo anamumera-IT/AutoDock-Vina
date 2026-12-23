@@ -99,7 +99,7 @@ st.markdown("""
     </style>
     <div class="top-header">
        # <h1>🧬 Molecular Docking & Drug Discovery Portal</h1>
-        <p>Select a module from the top menu to extract SMILES, run AutoDock Vina, or perform SwissADME analysis</p>
+        <p></p>
     </div>
 """, unsafe_allow_html=True)
 
