@@ -80,8 +80,6 @@ MEDICINE_LIST = sorted(list(set([
     "Valproic acid", "Valsartan", "Vancomycin", "Venlafaxine", "Verapamil", "Warfarin", "Zolpidem"
 ])))
 
-SEARCH_OPTIONS = [""] + MEDICINE_LIST
-
 # ==========================================
 # TOP HEADER & NAVIGATION MENU BAR
 # ==========================================
@@ -98,7 +96,7 @@ st.markdown("""
     .top-header p { margin: 4px 0 0 0; font-size: 14px; opacity: 0.9; }
     </style>
     <div class="top-header">
-       <h1>🧬 Molecular Docking & Drug Discovery Portal</h1>
+        <h1>🧬 Molecular Docking & Drug Discovery Portal</h1>
         <p>Select a module from the top menu to extract SMILES, run AutoDock Vina, or perform SwissADME analysis</p>
     </div>
 """, unsafe_allow_html=True)
@@ -113,8 +111,12 @@ selected_menu = st.radio(
 st.divider()
 
 # ==========================================
-# MODULE 1: COMPOUND SEARCH (ON-TYPE DROPDOWN)
+# MODULE 1: COMPOUND SEARCH (TRUE PLACEHOLDER + AUTO CLEAR)
 # ==========================================
+def clear_search_and_table():
+    st.session_state.history_compounds = []
+    st.session_state["on_type_dropdown"] = None
+
 if selected_menu == "🔍 Compound Search":
     st.subheader("🔍 Compound Search & SMILES Extractor")
     st.caption("Click the box below and start typing (e.g., 'pa', 'ca', 'lo') — matching medicines will filter live inside the dropdown.")
@@ -122,14 +124,14 @@ if selected_menu == "🔍 Compound Search":
     if "history_compounds" not in st.session_state:
         st.session_state.history_compounds = []
 
-    col_box, col_btn = st.columns([4.2, 1])
+    col_box, col_btn, col_clr = st.columns([4.0, 0.9, 0.9])
 
     with col_box:
         selected_med = st.selectbox(
             "🔎 Medicine Name:",
-            options=SEARCH_OPTIONS,
-            index=0,
-            format_func=lambda x: "Click and type medicine name (e.g. pa, cap, los)..." if x == "" else x,
+            options=MEDICINE_LIST,
+            index=None,
+            placeholder="Type medicine name (e.g. pa, cap, los)...",
             label_visibility="collapsed",
             key="on_type_dropdown"
         )
@@ -137,8 +139,11 @@ if selected_menu == "🔍 Compound Search":
     with col_btn:
         search_clicked = st.button("🔎 Search", type="primary", use_container_width=True)
 
+    with col_clr:
+        st.button("🧹 Clear", on_click=clear_search_and_table, use_container_width=True)
+
     if search_clicked:
-        if not selected_med or selected_med == "":
+        if not selected_med:
             st.warning("Please type and select a medicine from the dropdown list first.")
         else:
             q = selected_med.strip()
@@ -179,7 +184,7 @@ if selected_menu == "🔍 Compound Search":
         st.markdown("#### 📋 Extracted Compound Results")
         st.dataframe(df_compounds, use_container_width=True)
 
-        p_col1, p_col2, p_col3, _ = st.columns([1.6, 1.2, 1.0, 2])
+        p_col1, p_col2, _ = st.columns([1.6, 1.2, 2.5])
         with p_col1:
             if st.button("💊 Send SMILES to SwissADME Tab", type="primary"):
                 batch = "\n".join([
@@ -196,10 +201,6 @@ if selected_menu == "🔍 Compound Search":
                 file_name="extracted_compounds.csv",
                 mime="text/csv"
             )
-        with p_col3:
-            if st.button("🧹 Clear Table"):
-                st.session_state.history_compounds = []
-                st.rerun()
 
 # ==========================================
 # MODULE 2: AUTODOCK VINA
@@ -430,7 +431,7 @@ elif selected_menu == "💊 SwissADME":
 elif selected_menu == "📖 User Guide":
     st.subheader("📖 How to Use This Platform")
     st.markdown("""
-    - **🔍 Compound Search:** Click the dropdown box and start typing (`pa`, `ca`, `lo`) — matching medicines filter live inside the dropdown. Pick one and click **Search**.
+    - **🔍 Compound Search:** Click the dropdown box and start typing (`pa`, `ca`, `lo`) — matching medicines filter live inside the dropdown. Pick one and click **Search**, or click **Clear** to reset the box and table.
     - **🧬 AutoDock Vina:** Upload your `.pdbqt` receptor and ligand files, set the Grid Box coordinates (`Center` & `Size`), and click **Start Docking** to download your docked poses.
     - **💊 SwissADME:** Enter SMILES strings (one per line) or load them from Compound Search, then click **Run!** to get 2D structures, Lipinski/Ghose/Veber/Egan/Muegge drug-likeness rules, PAINS/Brenk alerts, and the BOILED-Egg plot.
     """)
