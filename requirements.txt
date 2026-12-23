@@ -5,3 +5,5 @@ vina
 pandas
 rdkit
 matplotlib
+
+pubchempy
