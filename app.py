@@ -16,81 +16,64 @@ st.set_page_config(
 )
 
 TOXICITY_CATEGORIES = {
-    "Organ Toxicity": ["Hepatotoxicity", "Neurotoxicity", "Nephrotoxicity", "Respiratory toxicity", "Cardiotoxicity"],
-    "Toxicity end points": ["Carcinogenicity", "Immunotoxicity", "Mutagenicity", "Cytotoxicity", "BBB-barrier", "Ecotoxicity", "Clinical toxicity", "Nutritional toxicity"],
-    "Tox21 Nuclear receptor signalling pathways": ["Aryl hydrocarbon Receptor (AhR)", "Androgen Receptor (AR)", "Androgen Receptor Ligand Binding Domain (AR-LBD)", "Aromatase", "Estrogen Receptor Alpha (ER)", "Estrogen Receptor Ligand Binding Domain (ER-LBD)", "Peroxisome Proliferator Activated Receptor Gamma (PPAR-Gamma)"],
-    "Tox21 Stress response pathways": ["Nuclear factor (erythroid-derived 2)-like 2/antioxidant responsive element (nrf2/ARE)", "Heat shock factor response element (HSE)", "Mitochondrial Membrane Potential (MMP)", "Phosphoprotein (Tumor Suppressor) p53", "ATPase family AAA domain containing protein 5 (ATAD5)"],
-    "Molecular Initiating Events": ["Thyroid hormone receptor alpha (THRα)", "Thyroid hormone receptor beta (THRβ)", "Transthyretin (TTR)", "Ryanodine receptor (RYR)", "GABA receptor (GABAR)", "Glutamate N-methyl-D-aspartate receptor (NMDAR)", "alpha-amino-3-hydroxy-5-methyl-4-isoxazolepropionate receptor (AMPAR)", "Kainate receptor (KAR)", "Achetylcholinesterase (AChE)", "Constitutive androstane receptor (CAR)", "Pregnane X receptor (PXR)", "NADH-quinone oxidoreductase (NADHOX)", "Voltage gated sodium channel (VGSC)", "Na+/I- symporter (NIS)"],
-    "Metabolism": ["Cytochrome CYP1A2", "Cytochrome CYP2C19", "Cytochrome CYP2C9", "Cytochrome CYP2D6", "Cytochrome CYP3A4", "Cytochrome CYP2E1"]
+    "Organ Toxicity": [
+        "Hepatotoxicity",
+        "Neurotoxicity",
+        "Nephrotoxicity",
+        "Respiratory toxicity",
+        "Cardiotoxicity"
+    ],
+    "Toxicity end points": [
+        "Carcinogenicity",
+        "Immunotoxicity",
+        "Mutagenicity",
+        "Cytotoxicity",
+        "BBB-barrier",
+        "Ecotoxicity",
+        "Clinical toxicity",
+        "Nutritional toxicity"
+    ],
+    "Tox21 Nuclear receptor signalling pathways": [
+        "Aryl hydrocarbon Receptor (AhR)",
+        "Androgen Receptor (AR)",
+        "Androgen Receptor Ligand Binding Domain (AR-LBD)",
+        "Aromatase",
+        "Estrogen Receptor Alpha (ER)",
+        "Estrogen Receptor Ligand Binding Domain (ER-LBD)",
+        "Peroxisome Proliferator Activated Receptor Gamma (PPAR-Gamma)"
+    ],
+    "Tox21 Stress response pathways": [
+        "Nuclear factor (erythroid-derived 2)-like 2/antioxidant responsive element (nrf2/ARE)",
+        "Heat shock factor response element (HSE)",
+        "Mitochondrial Membrane Potential (MMP)",
+        "Phosphoprotein (Tumor Suppressor) p53",
+        "ATPase family AAA domain containing protein 5 (ATAD5)"
+    ],
+    "Molecular Initiating Events": [
+        "Thyroid hormone receptor alpha (THRα)",
+        "Thyroid hormone receptor beta (THRβ)",
+        "Transthyretin (TTR)",
+        "Ryanodine receptor (RYR)",
+        "GABA receptor (GABAR)",
+        "Glutamate N-methyl-D-aspartate receptor (NMDAR)",
+        "alpha-amino-3-hydroxy-5-methyl-4-isoxazolepropionate receptor (AMPAR)",
+        "Kainate receptor (KAR)",
+        "Achetylcholinesterase (AChE)",
+        "Constitutive androstane receptor (CAR)",
+        "Pregnane X receptor (PXR)",
+        "NADH-quinone oxidoreductase (NADHOX)",
+        "Voltage gated sodium channel (VGSC)",
+        "Na+/I- symporter (NIS)"
+    ],
+    "Metabolism": [
+        "Cytochrome CYP1A2",
+        "Cytochrome CYP2C19",
+        "Cytochrome CYP2C9",
+        "Cytochrome CYP2D6",
+        "Cytochrome CYP3A4",
+        "Cytochrome CYP2E1"
+    ]
 }
-# --- RUN PREDICTION & SHOW ALL RESULTS ---
-if st.button("🚀 Start Tox-Prediction", type="primary"):
-    mol = validate_smiles(smiles_input)
-    
-    if mol is None:
-        st.error("❌ Invalid SMILES string! Meharbani karke sahi chemical structure enter karein.")
-    elif not selected_endpoints:
-        st.warning("⚠️ Kam az kam 1 toxicity checkpoint select karein.")
-    else:
-        props = calculate_properties(mol)
-        fp = get_morgan_fingerprint(mol)
-        predictions = engine.predict_selected(fp, selected_endpoints)
-        
-        st.divider()
-        
-        col1, col2 = st.columns([1, 2])
-        
-        with col1:
-            st.subheader("2D Molecular Structure")
-            img = get_molecule_image(mol)
-            st.image(img, caption=f"SMILES: {smiles_input}")
-            
-        with col2:
-            st.subheader("Acute Oral Toxicity (LD50)")
-            m1, m2 = st.columns(2)
-            m1.metric("Predicted LD50", f"{predictions['ld50']} mg/kg")
-            m2.metric("Toxicity Class", f"Class {predictions['ghs_class']} / 6")
-            
-            if predictions['ghs_class'] <= 2:
-                st.error(f"⚠️ **High Risk:** {predictions['ghs_desc']}")
-            elif predictions['ghs_class'] <= 4:
-                st.warning(f"⚡ **Moderate Risk:** {predictions['ghs_desc']}")
-            else:
-                st.success(f"✅ **Low Risk:** {predictions['ghs_desc']}")
-                
-            st.progress(min(predictions['ghs_class'] / 6.0, 1.0))
-
-        st.divider()
-
-        st.subheader("📊 Physicochemical & Druglikeness Properties")
-        prop_cols = st.columns(4)
-        prop_items = list(props.items())
-        for idx, (key, val) in enumerate(prop_items):
-            prop_cols[idx % 4].metric(key, val)
-
-        st.divider()
-
-        st.subheader(f"🧬 Selected Toxicity Targets Report ({len(selected_endpoints)} targets)")
-        df_results = pd.DataFrame(predictions["endpoints"])
-        
-        def highlight_toxic(val):
-            color = '#ffcccc' if 'Active' in str(val) else '#ccffcc'
-            return f'background-color: {color}; color: black;'
-
-        st.dataframe(
-            df_results.style.map(highlight_toxic, subset=['Prediction']),
-            use_container_width=True,
-            hide_index=True
-        )
-
-        csv_data = df_results.to_csv(index=False).encode('utf-8')
-        st.download_button(
-            label="📥 Download Full Toxicity Report (CSV)",
-            data=csv_data,
-            file_name="protox_toxicity_report.csv",
-            mime="text/csv"
-        )
-
 
 ALL_ENDPOINTS = [ep for eps in TOXICITY_CATEGORIES.values() for ep in eps]
 
@@ -109,14 +92,17 @@ def search_pubchem_medicine(name: str):
     return None, None
 
 def validate_smiles(smiles: str):
+    """Check karta hai ke SMILES valid hai ya nahi."""
     if not smiles or not smiles.strip():
         return None
     return Chem.MolFromSmiles(smiles.strip())
 
 def get_molecule_image(mol, size=(350, 350)):
+    """Molecule ka 2D structure image banata hai."""
     return Draw.MolToImage(mol, size=size)
 
 def calculate_properties(mol):
+    """Physicochemical aur Lipinski Rule of 5 properties nikalta hai."""
     mw = round(Descriptors.MolWt(mol), 2)
     logp = round(Descriptors.MolLogP(mol), 2)
     hbd = Descriptors.NumHDonors(mol)
@@ -124,12 +110,8 @@ def calculate_properties(mol):
     tpsa = round(Descriptors.TPSA(mol), 2)
     rot_bonds = Descriptors.NumRotatableBonds(mol)
     rings = Descriptors.RingCount(mol)
-    
-    violations = 0
-    if mw > 500: violations += 1
-    if logp > 5: violations += 1
-    if hbd > 5: violations += 1
-    if hba > 10: violations += 1
+
+    violations = sum([mw > 500, logp > 5, hbd > 5, hba > 10])
 
     return {
         "Molecular Weight (g/mol)": mw,
@@ -143,6 +125,7 @@ def calculate_properties(mol):
     }
 
 def get_morgan_fingerprint(mol, radius=2, n_bits=1024):
+    """ML model ke liye 1024-bit molecular fingerprint banata hai."""
     fp = AllChem.GetMorganFingerprintAsBitVect(mol, radius, nBits=n_bits)
     return np.array(fp).reshape(1, -1)
 
@@ -169,12 +152,17 @@ class ProToxEngine:
             self.endpoint_models[ep] = clf
 
     def get_ghs_class(self, ld50):
-        if ld50 <= 5: return 1, "Class 1: Fatal if swallowed (≤ 5 mg/kg)"
-        elif ld50 <= 50: return 2, "Class 2: Fatal if swallowed (5 - 50 mg/kg)"
-        elif ld50 <= 300: return 3, "Class 3: Toxic if swallowed (50 - 300 mg/kg)"
-        elif ld50 <= 2000: return 4, "Class 4: Harmful if swallowed (300 - 2000 mg/kg)"
-        elif ld50 <= 5000: return 5, "Class 5: May be harmful if swallowed (2000 - 5000 mg/kg)"
-        else: return 6, "Class 6: Non-toxic (> 5000 mg/kg)"
+        if ld50 <= 5:
+            return 1, "Class 1: Fatal if swallowed (≤ 5 mg/kg)"
+        elif ld50 <= 50:
+            return 2, "Class 2: Fatal if swallowed (5 - 50 mg/kg)"
+        elif ld50 <= 300:
+            return 3, "Class 3: Toxic if swallowed (50 - 300 mg/kg)"
+        elif ld50 <= 2000:
+            return 4, "Class 4: Harmful if swallowed (300 - 2000 mg/kg)"
+        elif ld50 <= 5000:
+            return 5, "Class 5: May be harmful if swallowed (2000 - 5000 mg/kg)"
+        return 6, "Class 6: Non-toxic (> 5000 mg/kg)"
 
     def predict_selected(self, fingerprint, selected_eps):
         pred_ld50 = round(float(self.ld50_model.predict(fingerprint)[0]), 2)
@@ -207,7 +195,7 @@ def load_engine():
 engine = load_engine()
 
 # ==========================================
-# 4. SESSION STATE FOR CHECKBOXES & SMILES
+# 4. SESSION STATE & STREAMLIT USER INTERFACE
 # ==========================================
 if "smiles_value" not in st.session_state:
     st.session_state.smiles_value = "CC(=O)OC1=CC=CC=C1C(=O)O"
@@ -224,9 +212,6 @@ def clear_all_checks():
     for ep in ALL_ENDPOINTS:
         st.session_state[f"chk_{ep}"] = False
 
-# ==========================================
-# 5. STREAMLIT WEB USER INTERFACE
-# ==========================================
 st.title("🧪 ProTox-3.0 Style Toxicity Prediction Platform")
 st.markdown("In-silico molecular toxicity, $LD_{50}$ estimation, physicochemical profiling, aur organ/pathway toxicity analysis.")
 
@@ -264,19 +249,24 @@ st.session_state.smiles_value = smiles_input
 with st.container(border=True):
     st.caption("Acute Toxicity is always computed; select additional toxicity models below:")
     left_col, right_col = st.columns(2)
-    
+
     with left_col:
-        for cat in ["Organ Toxicity", "Toxicity end points", "Tox21 Nuclear receptor signalling pathways", "Tox21 Stress response pathways"]:
+        for cat in [
+            "Organ Toxicity",
+            "Toxicity end points",
+            "Tox21 Nuclear receptor signalling pathways",
+            "Tox21 Stress response pathways"
+        ]:
             st.subheader(cat)
             for item in TOXICITY_CATEGORIES[cat]:
                 st.checkbox(item, key=f"chk_{item}")
-                
+
     with right_col:
         for cat in ["Molecular Initiating Events", "Metabolism"]:
             st.subheader(cat)
             for item in TOXICITY_CATEGORIES[cat]:
                 st.checkbox(item, key=f"chk_{item}")
-        
+
         btn_c1, btn_c2, _ = st.columns([1, 1, 3])
         btn_c1.button("All", on_click=select_all_checks, use_container_width=True)
         btn_c2.button("None", on_click=clear_all_checks, use_container_width=True)
@@ -286,9 +276,67 @@ selected_endpoints = [ep for ep in ALL_ENDPOINTS if st.session_state.get(f"chk_{
 # --- RUN PREDICTION & SHOW ALL RESULTS ---
 if st.button("🚀 Start Tox-Prediction", type="primary"):
     mol = validate_smiles(smiles_input)
-    
+
     if mol is None:
         st.error("❌ Invalid SMILES string! Meharbani karke sahi chemical structure enter karein.")
     elif not selected_endpoints:
         st.warning("⚠️ Kam az kam 1 toxicity checkpoint select karein.")
     else:
+        props = calculate_properties(mol)
+        fp = get_morgan_fingerprint(mol)
+        predictions = engine.predict_selected(fp, selected_endpoints)
+
+        st.divider()
+
+        col1, col2 = st.columns([1, 2])
+
+        with col1:
+            st.subheader("2D Molecular Structure")
+            img = get_molecule_image(mol)
+            st.image(img, caption=f"SMILES: {smiles_input}")
+
+        with col2:
+            st.subheader("Acute Oral Toxicity (LD50)")
+            m1, m2 = st.columns(2)
+            m1.metric("Predicted LD50", f"{predictions['ld50']} mg/kg")
+            m2.metric("Toxicity Class", f"Class {predictions['ghs_class']} / 6")
+
+            if predictions['ghs_class'] <= 2:
+                st.error(f"⚠️ **High Risk:** {predictions['ghs_desc']}")
+            elif predictions['ghs_class'] <= 4:
+                st.warning(f"⚡ **Moderate Risk:** {predictions['ghs_desc']}")
+            else:
+                st.success(f"✅ **Low Risk:** {predictions['ghs_desc']}")
+
+            st.progress(min(predictions['ghs_class'] / 6.0, 1.0))
+
+        st.divider()
+
+        st.subheader("📊 Physicochemical & Druglikeness Properties")
+        prop_cols = st.columns(4)
+        prop_items = list(props.items())
+        for idx, (key, val) in enumerate(prop_items):
+            prop_cols[idx % 4].metric(key, val)
+
+        st.divider()
+
+        st.subheader(f"🧬 Selected Toxicity Targets Report ({len(selected_endpoints)} targets)")
+        df_results = pd.DataFrame(predictions["endpoints"])
+
+        def highlight_toxic(val):
+            color = '#ffcccc' if 'Active' in str(val) else '#ccffcc'
+            return f'background-color: {color}; color: black;'
+
+        st.dataframe(
+            df_results.style.map(highlight_toxic, subset=['Prediction']),
+            use_container_width=True,
+            hide_index=True
+        )
+
+        csv_data = df_results.to_csv(index=False).encode('utf-8')
+        st.download_button(
+            label="📥 Download Full Toxicity Report (CSV)",
+            data=csv_data,
+            file_name="protox_toxicity_report.csv",
+            mime="text/csv"
+        )
