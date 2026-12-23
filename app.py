@@ -11,7 +11,7 @@ from rdkit.Chem import Descriptors, Lipinski, Crippen, Draw, FilterCatalog
 
 # Page Config
 st.set_page_config(
-    page_title="Molecular Docking & SwissADME Portal",
+    page_title="",
     page_icon="🧬",
     layout="wide"
 )
