@@ -23,155 +23,6 @@ TOXICITY_CATEGORIES = {
     "Molecular Initiating Events": ["Thyroid hormone receptor alpha (THRα)", "Thyroid hormone receptor beta (THRβ)", "Transthyretin (TTR)", "Ryanodine receptor (RYR)", "GABA receptor (GABAR)", "Glutamate N-methyl-D-aspartate receptor (NMDAR)", "alpha-amino-3-hydroxy-5-methyl-4-isoxazolepropionate receptor (AMPAR)", "Kainate receptor (KAR)", "Achetylcholinesterase (AChE)", "Constitutive androstane receptor (CAR)", "Pregnane X receptor (PXR)", "NADH-quinone oxidoreductase (NADHOX)", "Voltage gated sodium channel (VGSC)", "Na+/I- symporter (NIS)"],
     "Metabolism": ["Cytochrome CYP1A2", "Cytochrome CYP2C19", "Cytochrome CYP2C9", "Cytochrome CYP2D6", "Cytochrome CYP3A4", "Cytochrome CYP2E1"]
 }
-# ==========================================
-# 4. SESSION STATE FOR CHECKBOXES & SMILES
-# ==========================================
-if "smiles_value" not in st.session_state:
-    st.session_state.smiles_value = "CC(=O)OC1=CC=CC=C1C(=O)O"
-
-for ep in ALL_ENDPOINTS:
-    if f"chk_{ep}" not in st.session_state:
-        st.session_state[f"chk_{ep}"] = ep in TOXICITY_CATEGORIES["Organ Toxicity"]
-
-def select_all_checks():
-    for ep in ALL_ENDPOINTS:
-        st.session_state[f"chk_{ep}"] = True
-
-def clear_all_checks():
-    for ep in ALL_ENDPOINTS:
-        st.session_state[f"chk_{ep}"] = False
-
-# ==========================================
-# 5. STREAMLIT WEB USER INTERFACE
-# ==========================================
-st.title("🧪 ProTox-3.0 Style Toxicity Prediction Platform")
-st.markdown("In-silico molecular toxicity, $LD_{50}$ estimation, physicochemical profiling, aur organ/pathway toxicity analysis.")
-
-# --- SIDEBAR: LIVE MEDICINE SEARCH & EXAMPLES ---
-st.sidebar.header("🔍 Live Medicine Search")
-med_query = st.sidebar.text_input("Dawai ka naam likhein (e.g., Metformin, Ibuprofen):")
-if st.sidebar.button("Search Medicine SMILES", use_container_width=True):
-    if med_query.strip():
-        with st.sidebar.status("PubChem par search ho raha hai..."):
-            found_smiles, cid = search_pubchem_medicine(med_query)
-        if found_smiles:
-            st.session_state.smiles_value = found_smiles
-            st.sidebar.success(f"✅ Mil gaya! (PubChem CID: {cid})")
-        else:
-            st.sidebar.error("❌ Is naam se SMILES nahi mila.")
-
-st.sidebar.divider()
-st.sidebar.header("Quick Example Molecules")
-examples = {
-    "Custom Input": "",
-    "Aspirin": "CC(=O)OC1=CC=CC=C1C(=O)O",
-    "Caffeine": "CN1C=NC2=C1C(=O)N(C(=O)N2C)C",
-    "Paracetamol": "CC(=O)NC1=CC=C(O)C=C1",
-    "Nicotine": "CN1CCCC1C2=CN=CC=C2"
-}
-selected_example = st.sidebar.selectbox("Example select karein:", list(examples.keys()))
-if selected_example != "Custom Input":
-    st.session_state.smiles_value = examples[selected_example]
-
-# --- MAIN SCREEN: SMILES INPUT ---
-smiles_input = st.text_input("Canonical SMILES enter karein:", value=st.session_state.smiles_value)
-st.session_state.smiles_value = smiles_input
-
-# --- MAIN SCREEN: ALL 6 CATEGORIES CHECKBOXES (ProTox-3.0 Layout) ---
-with st.container(border=True):
-    st.caption("Acute Toxicity is always computed; select additional toxicity models below:")
-    left_col, right_col = st.columns(2)
-    
-    with left_col:
-        for cat in ["Organ Toxicity", "Toxicity end points", "Tox21 Nuclear receptor signalling pathways", "Tox21 Stress response pathways"]:
-            st.subheader(cat)
-            for item in TOXICITY_CATEGORIES[cat]:
-                st.checkbox(item, key=f"chk_{item}")
-                
-    with right_col:
-        for cat in ["Molecular Initiating Events", "Metabolism"]:
-            st.subheader(cat)
-            for item in TOXICITY_CATEGORIES[cat]:
-                st.checkbox(item, key=f"chk_{item}")
-        
-        btn_c1, btn_c2, _ = st.columns([1, 1, 3])
-        btn_c1.button("All", on_click=select_all_checks, use_container_width=True)
-        btn_c2.button("None", on_click=clear_all_checks, use_container_width=True)
-
-selected_endpoints = [ep for ep in ALL_ENDPOINTS if st.session_state.get(f"chk_{ep}", False)]
-
-# --- RUN PREDICTION & SHOW ALL RESULTS ---
-if st.button("🚀 Start Tox-Prediction", type="primary"):
-    mol = validate_smiles(smiles_input)
-    
-    if mol is None:
-        st.error("❌ Invalid SMILES string! Meharbani karke sahi chemical structure enter karein.")
-    elif not selected_endpoints:
-        st.warning("⚠️ Kam az kam 1 toxicity checkpoint select karein.")
-    else:
-        props = calculate_properties(mol)
-        fp = get_morgan_fingerprint(mol)
-        predictions = engine.predict_selected(fp, selected_endpoints)
-        
-        st.divider()
-        
-        # Top Section: 2D Structure + Acute Toxicity (LD50)
-        col1, col2 = st.columns([1, 2])
-        
-        with col1:
-            st.subheader("2D Molecular Structure")
-            img = get_molecule_image(mol)
-            st.image(img, caption=f"SMILES: {smiles_input}")
-            
-        with col2:
-            st.subheader("Acute Oral Toxicity (LD50)")
-            m1, m2 = st.columns(2)
-            m1.metric("Predicted LD50", f"{predictions['ld50']} mg/kg")
-            m2.metric("Toxicity Class", f"Class {predictions['ghs_class']} / 6")
-            
-            if predictions['ghs_class'] <= 2:
-                st.error(f"⚠️ **High Risk:** {predictions['ghs_desc']}")
-            elif predictions['ghs_class'] <= 4:
-                st.warning(f"⚡ **Moderate Risk:** {predictions['ghs_desc']}")
-            else:
-                st.success(f"✅ **Low Risk:** {predictions['ghs_desc']}")
-                
-            st.progress(min(predictions['ghs_class'] / 6.0, 1.0))
-
-        st.divider()
-
-        # Middle Section: Physicochemical Properties
-        st.subheader("📊 Physicochemical & Druglikeness Properties")
-        prop_cols = st.columns(4)
-        prop_items = list(props.items())
-        for idx, (key, val) in enumerate(prop_items):
-            prop_cols[idx % 4].metric(key, val)
-
-        st.divider()
-
-        # Bottom Section: Multi-Target Toxicity Report Table
-        st.subheader(f"🧬 Selected Toxicity Targets Report ({len(selected_endpoints)} targets)")
-        df_results = pd.DataFrame(predictions["endpoints"])
-        
-        def highlight_toxic(val):
-            color = '#ffcccc' if 'Active' in str(val) else '#ccffcc'
-            return f'background-color: {color}; color: black;'
-
-        st.dataframe(
-            df_results.style.map(highlight_toxic, subset=['Prediction']),
-            use_container_width=True,
-            hide_index=True
-        )
-
-        # Export Button
-        csv_data = df_results.to_csv(index=False).encode('utf-8')
-        st.download_button(
-            label="📥 Download Full Toxicity Report (CSV)",
-            data=csv_data,
-            file_name="protox_toxicity_report.csv",
-            mime="text/csv"
-        )
-
 
 ALL_ENDPOINTS = [ep for eps in TOXICITY_CATEGORIES.values() for ep in eps]
 
@@ -286,3 +137,90 @@ def load_engine():
     return ProToxEngine()
 
 engine = load_engine()
+
+# ==========================================
+# 4. SESSION STATE FOR CHECKBOXES & SMILES
+# ==========================================
+if "smiles_value" not in st.session_state:
+    st.session_state.smiles_value = "CC(=O)OC1=CC=CC=C1C(=O)O"
+
+for ep in ALL_ENDPOINTS:
+    if f"chk_{ep}" not in st.session_state:
+        st.session_state[f"chk_{ep}"] = ep in TOXICITY_CATEGORIES["Organ Toxicity"]
+
+def select_all_checks():
+    for ep in ALL_ENDPOINTS:
+        st.session_state[f"chk_{ep}"] = True
+
+def clear_all_checks():
+    for ep in ALL_ENDPOINTS:
+        st.session_state[f"chk_{ep}"] = False
+
+# ==========================================
+# 5. STREAMLIT WEB USER INTERFACE
+# ==========================================
+st.title("🧪 ProTox-3.0 Style Toxicity Prediction Platform")
+st.markdown("In-silico molecular toxicity, $LD_{50}$ estimation, physicochemical profiling, aur organ/pathway toxicity analysis.")
+
+# --- SIDEBAR: LIVE MEDICINE SEARCH & EXAMPLES ---
+st.sidebar.header("🔍 Live Medicine Search")
+med_query = st.sidebar.text_input("Dawai ka naam likhein (e.g., Metformin, Ibuprofen):")
+if st.sidebar.button("Search Medicine SMILES", use_container_width=True):
+    if med_query.strip():
+        with st.sidebar.status("PubChem par search ho raha hai..."):
+            found_smiles, cid = search_pubchem_medicine(med_query)
+        if found_smiles:
+            st.session_state.smiles_value = found_smiles
+            st.sidebar.success(f"✅ Mil gaya! (PubChem CID: {cid})")
+        else:
+            st.sidebar.error("❌ Is naam se SMILES nahi mila.")
+
+st.sidebar.divider()
+st.sidebar.header("Quick Example Molecules")
+examples = {
+    "Custom Input": "",
+    "Aspirin": "CC(=O)OC1=CC=CC=C1C(=O)O",
+    "Caffeine": "CN1C=NC2=C1C(=O)N(C(=O)N2C)C",
+    "Paracetamol": "CC(=O)NC1=CC=C(O)C=C1",
+    "Nicotine": "CN1CCCC1C2=CN=CC=C2"
+}
+selected_example = st.sidebar.selectbox("Example select karein:", list(examples.keys()))
+if selected_example != "Custom Input":
+    st.session_state.smiles_value = examples[selected_example]
+
+# --- MAIN SCREEN: SMILES INPUT ---
+smiles_input = st.text_input("Canonical SMILES enter karein:", value=st.session_state.smiles_value)
+st.session_state.smiles_value = smiles_input
+
+# --- MAIN SCREEN: ALL 6 CATEGORIES CHECKBOXES ---
+with st.container(border=True):
+    st.caption("Acute Toxicity is always computed; select additional toxicity models below:")
+    left_col, right_col = st.columns(2)
+    
+    with left_col:
+        for cat in ["Organ Toxicity", "Toxicity end points", "Tox21 Nuclear receptor signalling pathways", "Tox21 Stress response pathways"]:
+            st.subheader(cat)
+            for item in TOXICITY_CATEGORIES[cat]:
+                st.checkbox(item, key=f"chk_{item}")
+                
+    with right_col:
+        for cat in ["Molecular Initiating Events", "Metabolism"]:
+            st.subheader(cat)
+            for item in TOXICITY_CATEGORIES[cat]:
+                st.checkbox(item, key=f"chk_{item}")
+        
+        btn_c1, btn_c2, _ = st.columns([1, 1, 3])
+        btn_c1.button("All", on_click=select_all_checks, use_container_width=True)
+        btn_c2.button("None", on_click=clear_all_checks, use_container_width=True)
+
+selected_endpoints = [ep for ep in ALL_ENDPOINTS if st.session_state.get(f"chk_{ep}", False)]
+
+# --- RUN PREDICTION & SHOW ALL RESULTS ---
+if st.button("🚀 Start Tox-Prediction", type="primary"):
+    mol = validate_smiles(smiles_input)
+    
+    if mol is None:
+        st.error("❌ Invalid SMILES string! Meharbani karke sahi chemical structure enter karein.")
+    elif not selected_endpoints:
+        st.warning("⚠️ Kam az kam 1 toxicity checkpoint select karein.")
+    else:
