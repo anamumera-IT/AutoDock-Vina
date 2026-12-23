@@ -42,13 +42,13 @@ st.markdown("""
     </style>
     <div class="top-header">
         <h1>🧬 Molecular Docking & Drug Discovery Portal</h1>
-        <p>Select a module from the top menu to fetch PubChem data, run AutoDock Vina, or perform SwissADME analysis</p>
+        <p>Select a module from the top menu to extract SMILES, run AutoDock Vina, or perform SwissADME analysis</p>
     </div>
 """, unsafe_allow_html=True)
 
 selected_menu = st.radio(
     "Navigation Menu",
-    options=["🔍 PubChem", "🧬 AutoDock Vina", "💊 SwissADME", "📖 User Guide"],
+    options=["🔍 Compound Search", "🧬 AutoDock Vina", "💊 SwissADME", "📖 User Guide"],
     horizontal=True,
     label_visibility="collapsed"
 )
@@ -56,27 +56,27 @@ selected_menu = st.radio(
 st.divider()
 
 # ==========================================
-# MODULE 1: PUBCHEM SEARCH & SMILES FETCHER
+# MODULE 1: COMPOUND SEARCH & SMILES EXTRACTOR
 # ==========================================
-if selected_menu == "🔍 PubChem":
-    st.subheader("🔍 PubChem — Compound Search & SMILES Extractor")
-    st.caption("Search single or multiple compounds by Name or PubChem CID to fetch SMILES and physicochemical metadata.")
+if selected_menu == "🔍 Compound Search":
+    st.subheader("🔍 Compound Search & SMILES Extractor")
+    st.caption("Search single or multiple compounds by Name or Compound ID (CID) to fetch SMILES and physicochemical metadata.")
 
-    pubchem_query = st.text_area(
+    compound_query = st.text_area(
         "Enter Compound Names or CIDs (one per line):",
         value="Captopril\nLisinopril\nLosartan\n1983",
         height=130
     )
 
-    if st.button("🔎 Search PubChem", type="primary"):
-        queries = [q.strip() for q in pubchem_query.strip().split("\n") if q.strip()]
+    if st.button("🔎 Search Compounds", type="primary"):
+        queries = [q.strip() for q in compound_query.strip().split("\n") if q.strip()]
         if not queries:
             st.warning("Please enter at least one compound name or CID.")
         else:
-            pubchem_results = []
+            search_results = []
             smiles_lines_for_adme = []
 
-            with st.spinner("Fetching data from PubChem database..."):
+            with st.spinner("Fetching compound data..."):
                 for q in queries:
                     encoded_q = urllib.parse.quote(q)
                     id_type = "cid" if q.isdigit() else "name"
@@ -85,7 +85,7 @@ if selected_menu == "🔍 PubChem":
                         "property/MolecularFormula,MolecularWeight,CanonicalSMILES,IsomericSMILES,IUPACName/JSON"
                     )
                     try:
-                        resp = requests.get(url, timeout=10)
+                        resp = requests.get(url, timeout=15)
                         if resp.status_code == 200:
                             data = resp.json()
                             props = data["PropertyTable"]["Properties"][0]
@@ -101,9 +101,9 @@ if selected_menu == "🔍 PubChem":
                             mw = props.get("MolecularWeight", "N/A")
                             iupac = props.get("IUPACName", "N/A")
 
-                            pubchem_results.append({
+                            search_results.append({
                                 "Query": q,
-                                "PubChem CID": cid,
+                                "Compound CID": cid,
                                 "Molecular Formula": mf,
                                 "MW (g/mol)": mw,
                                 "Canonical SMILES": smi,
@@ -113,30 +113,30 @@ if selected_menu == "🔍 PubChem":
                                 clean_label = q.replace(" ", "_")
                                 smiles_lines_for_adme.append(f"{smi} {clean_label}")
                         else:
-                            st.error(f"❌ Compound not found on PubChem: `{q}`")
+                            st.error(f"❌ Compound not found: `{q}`")
                     except Exception as e:
                         st.error(f"⚠️ Error fetching `{q}`: {str(e)}")
 
-            if pubchem_results:
-                st.session_state["pubchem_df"] = pd.DataFrame(pubchem_results)
-                st.session_state["pubchem_smiles_batch"] = "\n".join(smiles_lines_for_adme)
-                st.success(f"✅ Retrieved {len(pubchem_results)} compound(s) from PubChem!")
+            if search_results:
+                st.session_state["compound_df"] = pd.DataFrame(search_results)
+                st.session_state["extracted_smiles_batch"] = "\n".join(smiles_lines_for_adme)
+                st.success(f"✅ Retrieved {len(search_results)} compound(s) successfully!")
 
-    if "pubchem_df" in st.session_state and not st.session_state["pubchem_df"].empty:
-        st.markdown("#### 📋 PubChem Compound Results")
-        st.dataframe(st.session_state["pubchem_df"], use_container_width=True)
+    if "compound_df" in st.session_state and not st.session_state["compound_df"].empty:
+        st.markdown("#### 📋 Extracted Compound Results")
+        st.dataframe(st.session_state["compound_df"], use_container_width=True)
 
         p_col1, p_col2 = st.columns([1.4, 1.4])
         with p_col1:
             if st.button("💊 Send SMILES to SwissADME Tab"):
-                st.session_state.smiles_box = st.session_state["pubchem_smiles_batch"]
+                st.session_state.smiles_box = st.session_state["extracted_smiles_batch"]
                 st.success("✅ SMILES loaded into SwissADME! Click on the '💊 SwissADME' tab at the top and press 'Run!'.")
         with p_col2:
-            pubchem_csv = st.session_state["pubchem_df"].to_csv(index=False).encode("utf-8")
+            compound_csv = st.session_state["compound_df"].to_csv(index=False).encode("utf-8")
             st.download_button(
-                label="📥 Download PubChem Data (.csv)",
-                data=pubchem_csv,
-                file_name="pubchem_compounds.csv",
+                label="📥 Download Compound Data (.csv)",
+                data=compound_csv,
+                file_name="extracted_compounds.csv",
                 mime="text/csv"
             )
 
@@ -213,7 +213,6 @@ elif selected_menu == "💊 SwissADME":
     if "smiles_box" not in st.session_state:
         st.session_state.smiles_box = EXAMPLE_SMILES
 
-    # SwissADME-style Action Buttons
     b_col1, b_col2, b_col3, b_col4 = st.columns([1.3, 0.8, 0.9, 2])
     with b_col1:
         if st.button("📋 Fill with an example"):
@@ -376,7 +375,7 @@ elif selected_menu == "💊 SwissADME":
 elif selected_menu == "📖 User Guide":
     st.subheader("📖 How to Use This Platform")
     st.markdown("""
-    - **🔍 PubChem:** Enter compound names (e.g., `Captopril`, `Losartan`) or PubChem CIDs (e.g., `1983`) to fetch Canonical SMILES, Molecular Formula, MW, and IUPAC names, then click **Send SMILES to SwissADME Tab**.
+    - **🔍 Compound Search:** Enter compound names (e.g., `Captopril`, `Losartan`) or Compound IDs (e.g., `1983`) to extract Canonical SMILES, Molecular Formula, MW, and IUPAC names, then click **Send SMILES to SwissADME Tab**.
     - **🧬 AutoDock Vina:** Upload your `.pdbqt` receptor and ligand files, set the Grid Box coordinates (`Center` & `Size`), and click **Start Docking** to download your docked poses.
-    - **💊 SwissADME:** Enter SMILES strings (one per line) or load them from PubChem, then click **Run!** to get 2D structures, Lipinski/Ghose/Veber/Egan/Muegge drug-likeness rules, PAINS/Brenk alerts, and the BOILED-Egg plot.
+    - **💊 SwissADME:** Enter SMILES strings (one per line) or load them from Compound Search, then click **Run!** to get 2D structures, Lipinski/Ghose/Veber/Egan/Muegge drug-likeness rules, PAINS/Brenk alerts, and the BOILED-Egg plot.
     """)
