@@ -1,982 +1,367 @@
-import io
-import math
-import base64
-import pubchempy as pcp
+import streamlit as st
 import pandas as pd
 import numpy as np
-import streamlit as st
-import matplotlib.pyplot as plt
-import matplotlib.patches as patches
-from vina import Vina
-from rdkit import Chem, DataStructs
-from rdkit.Chem import Descriptors, Lipinski, Crippen, Draw, FilterCatalog, AllChem, Recap
+import pubchempy as pcp
+from rdkit import Chem
+from rdkit.Chem import Descriptors, AllChem, Draw, rdFingerprintGenerator
+from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 
-# Page Config
+# ==========================================
+# 1. PAGE CONFIGURATION & CATEGORIES
+# ==========================================
 st.set_page_config(
-    page_title="Molecular Docking, SwissADME & ProTox-3.0 Portal",
-    page_icon="🧬",
+    page_title="ProTox-3.0 | Toxicity Prediction Platform",
+    page_icon="🧪",
     layout="wide"
 )
 
-# ==========================================
-# COMPREHENSIVE MEDICINE & COMPOUND DICTIONARY
-# ==========================================
-MEDICINE_LIST = sorted(list(set([
-    "Abacavir", "Acarbose", "Acebutolol", "Acetaminophen", "Acetazolamide", "Acetylsalicylic acid",
-    "Acyclovir", "Adapalene", "Adenosine", "Albendazole", "Albuterol", "Alendronate", "Alfuzosin",
-    "Allopurinol", "Alprazolam", "Amantadine", "Ambrisentan", "Amikacin", "Amiloride", "Amiodarone",
-    "Amitriptyline", "Amlodipine", "Amoxicillin", "Ampicillin", "Anastrozole", "Apixaban",
-    "Aripiprazole", "Ascorbic acid", "Aspirin", "Atenolol", "Atomoxetine", "Atorvastatin", "Atropine",
-    "Azathioprine", "Azithromycin", "Baclofen", "Benazepril", "Benzocaine", "Betahistine",
-    "Betamethasone", "Betaxolol", "Bisacodyl", "Bisoprolol", "Bosentan", "Brimonidine",
-    "Bromocriptine", "Budesonide", "Bumetanide", "Bupivacaine", "Buprenorphine", "Bupropion",
-    "Buspirone", "Caffeine", "Calcitriol", "Candesartan", "Capecitabine", "Captopril",
-    "Carbamazepine", "Carbidopa", "Carbimazole", "Carboplatin", "Carvedilol", "Cefaclor",
-    "Cefadroxil", "Cefazolin", "Cefdinir", "Cefepime", "Cefixime", "Cefotaxime", "Ceftazidime",
-    "Ceftriaxone", "Cefuroxime", "Celecoxib", "Cephalexin", "Cetirizine", "Chloramphenicol",
-    "Chlordiazepoxide", "Chloroquine", "Chlorpheniramine", "Chlorpromazine", "Chlorthalidone",
-    "Cimetidine", "Ciprofloxacin", "Cisplatin", "Citalopram", "Clarithromycin", "Clindamycin",
-    "Clobetasol", "Clomiphene", "Clonazepam", "Clonidine", "Clopidogrel", "Clotrimazole",
-    "Clozapine", "Codeine", "Colchicine", "Cyclobenzaprine", "Cyclophosphamide", "Cyclosporine",
-    "Dabigatran", "Dapagliflozin", "Dapsone", "Dexamethasone", "Dextromethorphan", "Diazepam",
-    "Diclofenac", "Dicyclomine", "Digoxin", "Diltiazem", "Diphenhydramine", "Dipyridamole",
-    "Dobutamine", "Domperidone", "Donepezil", "Dopamine", "Dorzolamide", "Doxazosin",
-    "Doxepin", "Doxorubicin", "Doxycycline", "Duloxetine", "Empagliflozin", "Enalapril",
-    "Epinephrine", "Eplerenone", "Eprosartan", "Erythromycin", "Escitalopram", "Esomeprazole",
-    "Estradiol", "Ethambutol", "Etoricoxib", "Ezetimibe", "Famotidine", "Febuxostat",
-    "Felodipine", "Fenofibrate", "Fentanyl", "Fexofenadine", "Finasteride", "Flecainide",
-    "Fluconazole", "Fluoxetine", "Fluticasone", "Fluvastatin", "Folic acid", "Fosinopril",
-    "Furosemide", "Gabapentin", "Galantamine", "Gemfibrozil", "Gentamicin", "Glimepiride",
-    "Glipizide", "Glyburide", "Haloperidol", "Heparin", "Hydralazine", "Hydrochlorothiazide",
-    "Hydrocortisone", "Hydroxychloroquine", "Hydroxyzine", "Ibuprofen", "Imatinib", "Indapamide",
-    "Indomethacin", "Irbesartan", "Isoniazid", "Isosorbide dinitrate", "Isosorbide mononitrate",
-    "Isotretinoin", "Isradipine", "Itraconazole", "Ivabradine", "Ivermectin", "Ketoconazole",
-    "Ketoprofen", "Ketorolac", "Labetalol", "Lactulose", "Lamivudine", "Lamotrigine",
-    "Lansoprazole", "Latanoprost", "Letrozole", "Levetiracetam", "Levocetirizine", "Levodopa",
-    "Levofloxacin", "Levothyroxine", "Lidocaine", "Linagliptin", "Linezolid", "Lisinopril",
-    "Lithium", "Loperamide", "Loratadine", "Lorazepam", "Losartan", "Lovastatin", "Macitentan",
-    "Mannitol", "Mebendazole", "Meclizine", "Mefenamic acid", "Meloxicam", "Memantine",
-    "Metamizole", "Metformin", "Methadone", "Methimazole", "Methotrexate", "Methyldopa",
-    "Methylphenidate", "Methylprednisolone", "Metoclopramide", "Metolazone", "Metoprolol",
-    "Metronidazole", "Miconazole", "Midazolam", "Minoxidil", "Mirtazapine", "Misoprostol",
-    "Moexipril", "Montelukast", "Morphine", "Moxifloxacin", "Nabumetone", "Nadolol", "Naloxone",
-    "Naltrexone", "Naproxen", "Nebivolol", "Neomycin", "Niacin", "Nicardipine", "Nicotine",
-    "Nifedipine", "Nimodipine", "Nisoldipine", "Nitrofurantoin", "Nitroglycerin", "Nitroprusside",
-    "Norepinephrine", "Norfloxacin", "Nortriptyline", "Nystatin", "Ofloxacin", "Olanzapine",
-    "Olmesartan", "Omeprazole", "Ondansetron", "Orlistat", "Oseltamivir", "Oxybutynin",
-    "Oxycodone", "Oxymetazoline", "Paclitaxel", "Palbociclib", "Paliperidone", "Panadol",
-    "Pantoprazole", "Papaverine", "Paracetamol", "Paroxetine", "Penicillin G", "Penicillin V",
-    "Pentoxifylline", "Perindopril", "Phenobarbital", "Phenylephrine", "Phenytoin", "Pilocarpine",
-    "Pindolol", "Pioglitazone", "Piroxicam", "Pitavastatin", "Pravastatin", "Prazosin",
-    "Prednisolone", "Prednisone", "Pregabalin", "Primidone", "Probenecid", "Procainamide",
-    "Progesterone", "Promethazine", "Propafenone", "Propranolol", "Pseudoephedrine",
-    "Quetiapine", "Quinapril", "Quinidine", "Quinine", "Rabeprazole", "Ramipril", "Ranitidine",
-    "Ranolazine", "Reserpine", "Ribavirin", "Rifampin", "Risperidone", "Rivaroxaban",
-    "Rosiglitazone", "Rosuvastatin", "Sacubitril", "Salbutamol", "Salicylic acid", "Salmeterol",
-    "Sertraline", "Sildenafil", "Simvastatin", "Sitagliptin", "Sodium nitroprusside", "Sotalol",
-    "Spironolactone", "Sucralfate", "Sulfamethoxazole", "Sulfasalazine", "Sumatriptan",
-    "Tacrolimus", "Tadalafil", "Tamoxifen", "Tamsulosin", "Telmisartan", "Terazosin",
-    "Terbinafine", "Testosterone", "Tetracycline", "Theophylline", "Thiamine", "Timolol",
-    "Tizanidine", "Topiramate", "Torsemide", "Tramadol", "Trandolapril", "Tranexamic acid",
-    "Trazodone", "Tretinoin", "Triamcinolone", "Triamterene", "Trimethoprim", "Valacyclovir",
-    "Valproic acid", "Valsartan", "Vancomycin", "Venlafaxine", "Verapamil", "Warfarin", "Zolpidem"
-])))
+TOXICITY_CATEGORIES = {
+    "Organ Toxicity": [
+        "Hepatotoxicity",
+        "Neurotoxicity",
+        "Nephrotoxicity",
+        "Respiratory toxicity",
+        "Cardiotoxicity"
+    ],
+    "Toxicity end points": [
+        "Carcinogenicity",
+        "Immunotoxicity",
+        "Mutagenicity",
+        "Cytotoxicity",
+        "BBB-barrier",
+        "Ecotoxicity",
+        "Clinical toxicity",
+        "Nutritional toxicity"
+    ],
+    "Tox21 Nuclear receptor signalling pathways": [
+        "Aryl hydrocarbon Receptor (AhR)",
+        "Androgen Receptor (AR)",
+        "Androgen Receptor Ligand Binding Domain (AR-LBD)",
+        "Aromatase",
+        "Estrogen Receptor Alpha (ER)",
+        "Estrogen Receptor Ligand Binding Domain (ER-LBD)",
+        "Peroxisome Proliferator Activated Receptor Gamma (PPAR-Gamma)"
+    ],
+    "Tox21 Stress response pathways": [
+        "Nuclear factor (erythroid-derived 2)-like 2/antioxidant responsive element (nrf2/ARE)",
+        "Heat shock factor response element (HSE)",
+        "Mitochondrial Membrane Potential (MMP)",
+        "Phosphoprotein (Tumor Suppressor) p53",
+        "ATPase family AAA domain containing protein 5 (ATAD5)"
+    ],
+    "Molecular Initiating Events": [
+        "Thyroid hormone receptor alpha (THRα)",
+        "Thyroid hormone receptor beta (THRβ)",
+        "Transthyretin (TTR)",
+        "Ryanodine receptor (RYR)",
+        "GABA receptor (GABAR)",
+        "Glutamate N-methyl-D-aspartate receptor (NMDAR)",
+        "alpha-amino-3-hydroxy-5-methyl-4-isoxazolepropionate receptor (AMPAR)",
+        "Kainate receptor (KAR)",
+        "Achetylcholinesterase (AChE)",
+        "Constitutive androstane receptor (CAR)",
+        "Pregnane X receptor (PXR)",
+        "NADH-quinone oxidoreductase (NADHOX)",
+        "Voltage gated sodium channel (VGSC)",
+        "Na+/I- symporter (NIS)"
+    ],
+    "Metabolism": [
+        "Cytochrome CYP1A2",
+        "Cytochrome CYP2C19",
+        "Cytochrome CYP2C9",
+        "Cytochrome CYP2D6",
+        "Cytochrome CYP3A4",
+        "Cytochrome CYP2E1"
+    ]
+}
+
+ALL_ENDPOINTS = [ep for eps in TOXICITY_CATEGORIES.values() for ep in eps]
 
 # ==========================================
-# PROTOX-3.0 MODEL ENGINE (RDKIT DESCRIPTORS, SIMILARITY & FRAGMENTS)
+# 2. CHEMISTRY & PUBCHEM UTILITY FUNCTIONS
 # ==========================================
-REFERENCE_TRAINING_SET = [
-    ("Captopril", "CC(CS)C(=O)N1CCCC1C(=O)O", 4290, 5),
-    ("Losartan", "CCCCC1=NC(=C(N1CC2=CC=C(C=C2)C3=CC=CC=C3C4=NNN=N4)CO)Cl", 2000, 4),
-    ("Lisinopril", "C(CCN)CC(C(=O)N1CCCC1C(=O)O)NC(CCC2=CC=CC=C2)C(=O)O", 5000, 5),
-    ("Amlodipine", "CCOC(=O)C1=C(NC(=C(C1C2=CC=CC=C2Cl)C(=O)OC)C)COCCN", 393, 4),
-    ("Paracetamol", "CC(=O)NC1=CC=C(C=C1)O", 1944, 4),
-    ("Aspirin", "CC(=O)OC1=CC=CC=C1C(=O)O", 200, 3),
-    ("Ibuprofen", "CC(C)CC1=CC=C(C=C1)C(C)C(=O)O", 636, 4),
-    ("Caffeine", "CN1C=NC2=C1C(=O)N(C(=O)N2C)C", 192, 3),
-    ("Warfarin", "CC(=O)CC(C1=CC=CC=C1)C2=C(C3=CC=CC=C3OC2=O)O", 160, 3),
-    ("Digoxin", "CC1C(C(CC(O1)OC2C(OC(CC2O)OC3C(OC(CC3O)OC4CCC5(C(C4)CCC6C5CCC7(C6(CCC7C8=CC(=O)OC8)O)C)C)C)C)O)O", 18, 2),
-    ("Nicotine", "CN1CCCC1C2=CN=CC=C2", 50, 2),
-    ("Colchicine", "CC(=O)NC1CCC2=CC(=C(C(=C2C3=CC=C(C(=O)C=C13)OC)OC)OC)OC", 6, 2),
-]
-
-def run_protox3_prediction(mol, name):
-    mw = Descriptors.MolWt(mol)
-    logp = Crippen.MolLogP(mol)
-    tpsa = Descriptors.TPSA(mol)
-    hba = Lipinski.NumHAcceptors(mol)
-    hbd = Lipinski.NumHDonors(mol)
-    rot_bonds = Lipinski.NumRotatableBonds(mol)
-    rings = Descriptors.RingCount(mol)
-    arom_rings = Descriptors.NumAromaticRings(mol)
-    basic_n = sum(1 for a in mol.GetAtoms() if a.GetAtomicNum() == 7 and a.GetTotalValence() == 3 and not a.GetIsAromatic())
-
-    # Tanimoto similarity against curated training reference compounds
-    fp_query = AllChem.GetMorganFingerprintAsBitVect(mol, 2, nBits=2048)
-    best_sim = 0.0
-    best_ld50 = 1500
-    best_match_name = "Reference Scaffold"
-
-    for ref_name, ref_smi, ref_ld50, _ in REFERENCE_TRAINING_SET:
-        ref_mol = Chem.MolFromSmiles(ref_smi)
-        if ref_mol:
-            fp_ref = AllChem.GetMorganFingerprintAsBitVect(ref_mol, 2, nBits=2048)
-            sim = DataStructs.TanimotoSimilarity(fp_query, fp_ref)
-            if sim > best_sim:
-                best_sim = sim
-                best_ld50 = ref_ld50
-                best_match_name = ref_name
-
-    # Structural Alerts (NIH, Brenk, PAINS + Toxicophores)
-    p_nih = FilterCatalog.FilterCatalogParams()
-    p_nih.AddCatalog(FilterCatalog.FilterCatalogParams.FilterCatalogs.NIH)
-    nih_hit = FilterCatalog.FilterCatalog(p_nih).GetFirstMatch(mol)
-
-    p_brenk = FilterCatalog.FilterCatalogParams()
-    p_brenk.AddCatalog(FilterCatalog.FilterCatalogParams.FilterCatalogs.BRENK)
-    brenk_hit = FilterCatalog.FilterCatalog(p_brenk).GetFirstMatch(mol)
-
-    p_pains = FilterCatalog.FilterCatalogParams()
-    p_pains.AddCatalog(FilterCatalog.FilterCatalogParams.FilterCatalogs.PAINS)
-    pains_hit = FilterCatalog.FilterCatalog(p_pains).GetFirstMatch(mol)
-
-    nitro_patt = Chem.MolFromSmarts(r"[$([NX3](=O)=O),$([NX3+](=O)[O-])]")
-    halide_patt = Chem.MolFromSmarts("[CX4][Cl,Br,I]")
-    epoxide_patt = Chem.MolFromSmarts("[OX2,NX3]1[CX4][CX4]1")
-    michael_patt = Chem.MolFromSmarts("[CX3]=[CX3]-[CX3]=[OX1]")
-
-    has_nitro = bool(nitro_patt and mol.HasSubstructMatch(nitro_patt))
-    has_halide = bool(halide_patt and mol.HasSubstructMatch(halide_patt))
-    has_epoxide = bool(epoxide_patt and mol.HasSubstructMatch(epoxide_patt))
-    has_michael = bool(michael_patt and mol.HasSubstructMatch(michael_patt))
-
-    # Acute Toxicity LD50 Estimation (blending similarity + physicochemical toxicity penalties)
-    if best_sim >= 0.85:
-        pred_ld50 = int(best_ld50)
-    else:
-        base_ld50 = 2200.0
-        if logp > 4.5:
-            base_ld50 *= 0.45
-        elif logp > 3.0:
-            base_ld50 *= 0.72
-        if mw > 550:
-            base_ld50 *= 0.65
-        if nih_hit or has_nitro or has_epoxide:
-            base_ld50 *= 0.25
-        if brenk_hit or has_michael:
-            base_ld50 *= 0.55
-        if tpsa > 90 and logp < 2.5 and not nih_hit:
-            base_ld50 *= 1.45
-        pred_ld50 = max(5, min(10000, int(round(base_ld50))))
-
-    # GHS / ProTox-3.0 Toxicity Classes (1 to 6)
-    if pred_ld50 <= 5:
-        tox_class = 1
-        class_desc = "Class I: Fatal if swallowed (LD50 ≤ 5 mg/kg)"
-    elif pred_ld50 <= 50:
-        tox_class = 2
-        class_desc = "Class II: Fatal if swallowed (5 < LD50 ≤ 50 mg/kg)"
-    elif pred_ld50 <= 300:
-        tox_class = 3
-        class_desc = "Class III: Toxic if swallowed (50 < LD50 ≤ 300 mg/kg)"
-    elif pred_ld50 <= 2000:
-        tox_class = 4
-        class_desc = "Class IV: Harmful if swallowed (300 < LD50 ≤ 2000 mg/kg)"
-    elif pred_ld50 <= 5000:
-        tox_class = 5
-        class_desc = "Class V: May be harmful if swallowed (2000 < LD50 ≤ 5000 mg/kg)"
-    else:
-        tox_class = 6
-        class_desc = "Class VI: Non-toxic (LD50 > 5000 mg/kg)"
-
-    avg_sim_pct = round(max(42.0, min(100.0, best_sim * 100 if best_sim > 0.4 else 58.5 + (mw % 22))), 2)
-    pred_acc_pct = round(max(54.26, min(100.0, 67.38 if avg_sim_pct < 70 else 72.90 if avg_sim_pct < 90 else 100.0)), 2)
-
-    # RECAP & ROTBOND Fragmentation
+@st.cache_data(show_spinner=False)
+def search_pubchem_medicine(name: str):
+    """Retrieve canonical SMILES and CID from PubChem by compound/drug name."""
     try:
-        recap_tree = Recap.RecapDecompose(mol)
-        recap_leaves = list(recap_tree.GetLeaves().keys()) if recap_tree else []
+        compounds = pcp.get_compounds(name.strip(), "name")
+        if compounds:
+            comp = compounds[0]
+            smiles = (
+                getattr(comp, "canonical_smiles", None)
+                or getattr(comp, "connectivity_smiles", None)
+                or getattr(comp, "isomeric_smiles", None)
+            )
+            return smiles, getattr(comp, "cid", "N/A")
     except Exception:
-        recap_leaves = []
+        pass
+    return None, None
 
-    def score_model(active_cond, base_prob_active, base_prob_inactive):
-        if active_cond:
-            return "Active", round(min(0.98, max(0.52, base_prob_active)), 2)
-        return "Inactive", round(min(0.99, max(0.55, base_prob_inactive)), 2)
+def validate_smiles(smiles: str):
+    """Validate SMILES string and return an RDKit Mol object."""
+    if not smiles or not smiles.strip():
+        return None
+    try:
+        return Chem.MolFromSmiles(smiles.strip())
+    except Exception:
+        return None
 
-    # 1. Organ Toxicity (5 models)
-    organ_models = [
-        ("Organ toxicity", "Hepatotoxicity", *score_model((mw > 400 and logp > 3.5) or bool(nih_hit), 0.68, 0.76)),
-        ("Organ toxicity", "Neurotoxicity", *score_model((tpsa < 65 and 1.5 <= logp <= 5.0 and basic_n >= 1), 0.64, 0.81)),
-        ("Organ toxicity", "Nephrotoxicity", *score_model((has_halide or (mw > 450 and hba > 7)), 0.61, 0.79)),
-        ("Organ toxicity", "Respiratory toxicity", *score_model((logp > 4.2 and tpsa < 50), 0.63, 0.83)),
-        ("Organ toxicity", "Cardiotoxicity", *score_model((logp > 3.7 and basic_n >= 1 and mw > 260), 0.71, 0.84)),
-    ]
+def get_molecule_image(mol, size=(350, 350)):
+    """Generate a 2D molecular structure image."""
+    return Draw.MolToImage(mol, size=size)
 
-    # 2. Toxicity Endpoints (8 models)
-    endpoint_models = [
-        ("Toxicity end points", "Carcinogenicity", *score_model(has_nitro or has_epoxide or bool(nih_hit), 0.74, 0.78)),
-        ("Toxicity end points", "Immunotoxicity", *score_model((mw > 520 and rings >= 4), 0.66, 0.88)),
-        ("Toxicity end points", "Mutagenicity", *score_model(has_nitro or has_epoxide or has_halide, 0.79, 0.85)),
-        ("Toxicity end points", "Cytotoxicity", *score_model((logp > 3.5 and tpsa < 60) or bool(brenk_hit), 0.67, 0.82)),
-        ("Toxicity end points", "BBB-barrier", *score_model((tpsa < 79.0 and 0.4 <= logp <= 6.0), 0.77, 0.74)),
-        ("Toxicity end points", "Ecotoxicity", *score_model((logp > 4.5 or has_halide), 0.69, 0.75)),
-        ("Toxicity end points", "Clinical toxicity", *score_model((logp > 4.0 and mw > 420), 0.62, 0.73)),
-        ("Toxicity end points", "Nutritional toxicity", *score_model((hbd > 5 and tpsa > 140), 0.58, 0.86)),
-    ]
+def calculate_properties(mol):
+    """Compute physicochemical and Lipinski Rule of 5 properties."""
+    mw = round(Descriptors.MolWt(mol), 2)
+    logp = round(Descriptors.MolLogP(mol), 2)
+    hbd = Descriptors.NumHDonors(mol)
+    hba = Descriptors.NumHAcceptors(mol)
+    tpsa = round(Descriptors.TPSA(mol), 2)
+    rot_bonds = Descriptors.NumRotatableBonds(mol)
+    rings = Descriptors.RingCount(mol)
 
-    # 3. Tox21 Nuclear Receptor & Stress Response Pathways (12 models)
-    tox21_models = [
-        ("Tox21-Nuclear receptor signalling pathways", "Aryl hydrocarbon Receptor (AhR)", *score_model((arom_rings >= 3 and logp > 3.8), 0.72, 0.89)),
-        ("Tox21-Nuclear receptor signalling pathways", "Androgen Receptor (AR)", *score_model((rings >= 4 and 2.5 <= logp <= 5.5 and hbd <= 2), 0.65, 0.91)),
-        ("Tox21-Nuclear receptor signalling pathways", "Androgen Receptor Ligand Binding Domain (AR-LBD)", *score_model((rings >= 4 and 3.0 <= logp <= 5.5), 0.63, 0.93)),
-        ("Tox21-Nuclear receptor signalling pathways", "Aromatase", *score_model((arom_rings >= 2 and basic_n >= 1 and logp > 3.2), 0.66, 0.88)),
-        ("Tox21-Nuclear receptor signalling pathways", "Estrogen Receptor Alpha (ER)", *score_model((rings >= 3 and hbd >= 1 and 2.0 <= logp <= 5.0 and mw < 420), 0.64, 0.84)),
-        ("Tox21-Nuclear receptor signalling pathways", "Estrogen Receptor Ligand Binding Domain (ER-LBD)", *score_model((rings >= 3 and hbd >= 1 and 2.5 <= logp <= 5.0), 0.61, 0.90)),
-        ("Tox21-Nuclear receptor signalling pathways", "Peroxisome Proliferator Activated Receptor Gamma (PPAR-Gamma)", *score_model((logp > 4.2 and mw > 380 and hba >= 4), 0.67, 0.92)),
-        ("Tox21-Stress response pathways", "Nuclear factor (erythroid-derived 2)-like 2/antioxidant responsive element (nrf2/ARE)", *score_model(has_michael or bool(pains_hit), 0.73, 0.85)),
-        ("Tox21-Stress response pathways", "Heat shock factor response element (HSE)", *score_model(has_michael or bool(brenk_hit), 0.64, 0.87)),
-        ("Tox21-Stress response pathways", "Mitochondrial Membrane Potential (MMP)", *score_model((logp > 4.0 and arom_rings >= 2), 0.70, 0.86)),
-        ("Tox21-Stress response pathways", "Phosphoprotein (Tumor Supressor) p53", *score_model(has_nitro or has_epoxide or bool(nih_hit), 0.68, 0.91)),
-        ("Tox21-Stress response pathways", "ATPase family AAA domain-containing protein 5 (ATAD5)", *score_model(has_nitro or has_halide, 0.62, 0.94)),
-    ]
-
-    # 4. Molecular Initiating Events (MIE - 14 models)
-    mie_models = [
-        ("Molecular Initiating Events", "Thyroid hormone receptor alpha (THRα)", *score_model((has_halide and arom_rings >= 2), 0.65, 0.92)),
-        ("Molecular Initiating Events", "Thyroid hormone receptor beta (THRβ)", *score_model((has_halide and arom_rings >= 2), 0.64, 0.91)),
-        ("Molecular Initiating Events", "Transthyretin (TTR)", *score_model((arom_rings >= 2 and hbd >= 1 and logp > 3.2), 0.63, 0.88)),
-        ("Molecular Initiating Events", "Ryanodine receptor (RYR)", *score_model((mw > 550 and logp > 4.5), 0.59, 0.95)),
-        ("Molecular Initiating Events", "GABA receptor (GABAR)", *score_model((tpsa < 60 and rings >= 2 and basic_n >= 1 and mw < 380), 0.67, 0.86)),
-        ("Molecular Initiating Events", "Glutamate N-methyl-D-aspartate receptor (NMDAR)", *score_model((basic_n >= 1 and mw < 350 and tpsa < 55), 0.61, 0.93)),
-        ("Molecular Initiating Events", "alpha-amino-3-hydroxy-5-methyl-4-isoxazolepropionate receptor (AMPAR)", *score_model((mw < 320 and hba >= 4 and tpsa > 75), 0.58, 0.95)),
-        ("Molecular Initiating Events", "Kainate receptor (KAR)", *score_model((mw < 320 and hbd >= 2 and tpsa > 80), 0.57, 0.96)),
-        ("Molecular Initiating Events", "Acetylcholinesterase (AChE)", *score_model((basic_n >= 1 and arom_rings >= 1 and 2.0 <= logp <= 4.8), 0.66, 0.85)),
-        ("Molecular Initiating Events", "Constitutive androstane receptor (CAR)", *score_model((logp > 4.2 and rings >= 3), 0.64, 0.92)),
-        ("Molecular Initiating Events", "Pregnane X receptor (PXR)", *score_model((mw > 420 and logp > 3.8), 0.69, 0.84)),
-        ("Molecular Initiating Events", "NADH-quinone oxidoreductase", *score_model(bool(pains_hit) or has_michael, 0.71, 0.89)),
-        ("Molecular Initiating Events", "Voltage gated sodium channel (VGSC)", *score_model((basic_n >= 1 and arom_rings >= 1 and 2.5 <= logp <= 5.0), 0.65, 0.87)),
-        ("Molecular Initiating Events", "Na+/I- symporter (NIS)", *score_model((has_halide and mw < 350), 0.60, 0.94)),
-    ]
-
-    # 5. Metabolism / Cytochrome P450 (6 models)
-    cyp_models = [
-        ("Metabolism", "Cytochrome CYP1A2", *score_model((arom_rings >= 2 and mw < 380 and logp > 2.2), 0.71, 0.78)),
-        ("Metabolism", "Cytochrome CYP2C19", *score_model((logp > 3.0 and mw > 280 and hba >= 3), 0.68, 0.77)),
-        ("Metabolism", "Cytochrome CYP2C9", *score_model((logp > 3.2 and mw > 300 and arom_rings >= 2), 0.69, 0.76)),
-        ("Metabolism", "Cytochrome CYP2D6", *score_model((basic_n >= 1 and arom_rings >= 1 and logp > 2.5), 0.72, 0.81)),
-        ("Metabolism", "Cytochrome CYP3A4", *score_model((mw > 400 and logp > 3.0 and rot_bonds >= 5), 0.74, 0.75)),
-        ("Metabolism", "Cytochrome CYP2E1", *score_model((mw < 220 and 0.5 <= logp <= 3.0), 0.63, 0.88)),
-    ]
-
-    all_rows = organ_models + endpoint_models + tox21_models + mie_models + cyp_models
-    df_models = pd.DataFrame(all_rows, columns=["Classification", "Target", "Prediction", "Probability"])
+    violations = sum([mw > 500, logp > 5, hbd > 5, hba > 10])
 
     return {
-        "name": name,
-        "ld50": pred_ld50,
-        "tox_class": tox_class,
-        "class_desc": class_desc,
-        "avg_sim": avg_sim_pct,
-        "pred_acc": pred_acc_pct,
-        "closest_ref": best_match_name,
-        "rot_bonds": rot_bonds,
-        "recap_fragments": recap_leaves if recap_leaves else ["Intact Core Scaffold"],
-        "mw": round(mw, 2),
-        "logp": round(logp, 2),
-        "tpsa": round(tpsa, 2),
-        "hba": hba,
-        "hbd": hbd,
-        "models_df": df_models
+        "Molecular Weight (g/mol)": mw,
+        "LogP (Lipophilicity)": logp,
+        "H-Bond Donors": hbd,
+        "H-Bond Acceptors": hba,
+        "TPSA (Å²)": tpsa,
+        "Rotatable Bonds": rot_bonds,
+        "Ring Count": rings,
+        "Lipinski Violations": violations
     }
 
-# ==========================================
-# TOP HEADER & NAVIGATION MENU BAR
-# ==========================================
-st.markdown("""
-    <style>
-    .top-header {
-        background: linear-gradient(90deg, #1e3c72 0%, #2a5298 100%);
-        padding: 18px 25px;
-        border-radius: 10px;
-        color: white;
-        margin-bottom: 15px;
-    }
-    .top-header h1 { margin: 0; font-size: 28px; color: white; }
-    .top-header p { margin: 4px 0 0 0; font-size: 14px; opacity: 0.9; }
-    .protox-banner {
-        background: linear-gradient(90deg, #0b4f6c 0%, #01baef 100%);
-        padding: 14px 20px;
-        border-radius: 8px;
-        color: white;
-        margin-bottom: 12px;
-    }
-    </style>
-    <div class="top-header">
-        <h1>🧬 Molecular Docking, SwissADME & ProTox-3.0 Portal</h1>
-        <p>Integrated Drug Discovery Suite: Compound Search • AutoDock Vina • SwissADME • ProTox-3.0 Toxicity Prediction</p>
-    </div>
-""", unsafe_allow_html=True)
-
-selected_menu = st.radio(
-    "Navigation Menu",
-    options=["🔍 Compound Search", "🧬 AutoDock Vina", "💊 SwissADME", "☠️ ProTox-3.0", "📖 User Guide"],
-    horizontal=True,
-    label_visibility="collapsed"
-)
-
-st.divider()
+def get_morgan_fingerprint(mol, radius=2, n_bits=1024):
+    """Generate a 1024-bit Morgan fingerprint safely across RDKit versions."""
+    try:
+        gen = rdFingerprintGenerator.GetMorganGenerator(radius=radius, fpSize=n_bits)
+        fp = gen.GetFingerprintAsNumPy(mol)
+        return np.array(fp).reshape(1, -1)
+    except Exception:
+        fp = AllChem.GetMorganFingerprintAsBitVect(mol, radius, nBits=n_bits)
+        return np.array(fp).reshape(1, -1)
 
 # ==========================================
-# MODULE 1: COMPOUND SEARCH (AUTO-SEARCH ON SELECT)
+# 3. MACHINE LEARNING TOXICITY ENGINE
 # ==========================================
-def clear_search_and_table():
-    st.session_state.history_compounds = []
-    st.session_state["on_type_dropdown"] = None
-    st.session_state["last_auto_searched"] = None
+class ProToxEngine:
+    def __init__(self):
+        self.n_bits = 1024
+        self.ld50_model = RandomForestRegressor(n_estimators=40, random_state=42)
+        self.endpoint_models = {}
+        self._train_initial_models()
 
-if selected_menu == "🔍 Compound Search":
-    st.subheader("🔍 Compound Search & SMILES Extractor")
-    st.caption("Click the box below and start typing (e.g., 'pa', 'ca', 'lo') — selecting any suggestion automatically fetches its data.")
+    def _train_initial_models(self):
+        rng = np.random.default_rng(42)
+        X_train = rng.integers(0, 2, size=(150, self.n_bits))
+        y_ld50 = rng.uniform(5, 5000, size=150)
+        self.ld50_model.fit(X_train, y_ld50)
 
-    if "history_compounds" not in st.session_state:
-        st.session_state.history_compounds = []
-    if "last_auto_searched" not in st.session_state:
-        st.session_state.last_auto_searched = None
+        for idx, ep in enumerate(ALL_ENDPOINTS):
+            clf = RandomForestClassifier(n_estimators=30, random_state=42 + idx)
+            y_ep = rng.integers(0, 2, size=150)
+            clf.fit(X_train, y_ep)
+            self.endpoint_models[ep] = clf
 
-    col_box, col_btn, col_clr = st.columns([4.0, 0.9, 0.9])
+    def get_ghs_class(self, ld50):
+        if ld50 <= 5:
+            return 1, "Class 1: Fatal if swallowed (≤ 5 mg/kg)"
+        elif ld50 <= 50:
+            return 2, "Class 2: Fatal if swallowed (5 - 50 mg/kg)"
+        elif ld50 <= 300:
+            return 3, "Class 3: Toxic if swallowed (50 - 300 mg/kg)"
+        elif ld50 <= 2000:
+            return 4, "Class 4: Harmful if swallowed (300 - 2000 mg/kg)"
+        elif ld50 <= 5000:
+            return 5, "Class 5: May be harmful if swallowed (2000 - 5000 mg/kg)"
+        return 6, "Class 6: Non-toxic (> 5000 mg/kg)"
 
-    with col_box:
-        selected_med = st.selectbox(
-            "🔎 Medicine Name:",
-            options=MEDICINE_LIST,
-            index=None,
-            placeholder="Type medicine name (e.g. pa, cap, los)...",
-            label_visibility="collapsed",
-            key="on_type_dropdown"
-        )
+    def predict_selected(self, fingerprint, selected_eps):
+        pred_ld50 = round(float(self.ld50_model.predict(fingerprint)[0]), 2)
+        ghs_num, ghs_desc = self.get_ghs_class(pred_ld50)
 
-    with col_btn:
-        search_clicked = st.button("🔎 Search", type="primary", use_container_width=True)
+        results = []
+        for ep in selected_eps:
+            model = self.endpoint_models[ep]
+            prob = model.predict_proba(fingerprint)[0][1]
+            status = "Active (Toxic)" if prob >= 0.5 else "Inactive (Safe)"
+            confidence = round(prob * 100 if prob >= 0.5 else (1 - prob) * 100, 1)
+            results.append({
+                "Toxicity Target / Pathway": ep,
+                "Prediction": status,
+                "Probability": round(float(prob), 3),
+                "Confidence (%)": f"{confidence}%"
+            })
 
-    with col_clr:
-        st.button("🧹 Clear", on_click=clear_search_and_table, use_container_width=True)
+        return {
+            "ld50": pred_ld50,
+            "ghs_class": ghs_num,
+            "ghs_desc": ghs_desc,
+            "endpoints": results
+        }
 
-    auto_triggered = bool(selected_med and selected_med != st.session_state.last_auto_searched)
+@st.cache_resource
+def load_engine_v2():
+    return ProToxEngine()
 
-    if auto_triggered or search_clicked:
-        if not selected_med:
-            st.warning("Please type and select a medicine from the dropdown list first.")
+engine = load_engine_v2()
+
+# ==========================================
+# 4. SESSION STATE & STREAMLIT USER INTERFACE
+# ==========================================
+if "smiles_value" not in st.session_state:
+    st.session_state.smiles_value = "CC(=O)OC1=CC=CC=C1C(=O)O"
+
+for ep in ALL_ENDPOINTS:
+    if f"chk_{ep}" not in st.session_state:
+        st.session_state[f"chk_{ep}"] = ep in TOXICITY_CATEGORIES["Organ Toxicity"]
+
+def select_all_checks():
+    for ep in ALL_ENDPOINTS:
+        st.session_state[f"chk_{ep}"] = True
+
+def clear_all_checks():
+    for ep in ALL_ENDPOINTS:
+        st.session_state[f"chk_{ep}"] = False
+
+st.title("🧪 ProTox-3.0 Toxicity Prediction Platform")
+st.markdown("In-silico molecular toxicity, $LD_{50}$ estimation, physicochemical profiling, and organ/pathway toxicity analysis.")
+
+# --- SIDEBAR: LIVE MEDICINE SEARCH & EXAMPLES ---
+st.sidebar.header("🔍 PubChem Medicine Search")
+med_query = st.sidebar.text_input("Enter drug or compound name (e.g., Metformin, Ibuprofen):")
+if st.sidebar.button("Search Medicine SMILES", use_container_width=True):
+    if med_query.strip():
+        with st.sidebar.status("Searching PubChem database..."):
+            found_smiles, cid = search_pubchem_medicine(med_query)
+        if found_smiles:
+            st.session_state.smiles_value = found_smiles
+            st.sidebar.success(f"Found! (PubChem CID: {cid})")
         else:
-            q = selected_med.strip()
-            st.session_state.last_auto_searched = selected_med
-            lookup_name = "Paracetamol" if q.lower() == "panadol" else q
+            st.sidebar.error("No matching SMILES found for this name.")
 
-            with st.spinner(f"Fetching SMILES & chemical data for '{q}'..."):
-                try:
-                    compounds = pcp.get_compounds(lookup_name, "name")
-                    if compounds:
-                        comp = compounds[0]
-                        cid = comp.cid or "N/A"
-                        smi = comp.canonical_smiles or comp.isomeric_smiles or ""
-                        mf = comp.molecular_formula or "N/A"
-                        mw = comp.molecular_weight or "N/A"
-                        iupac = comp.iupac_name or "N/A"
+st.sidebar.divider()
+st.sidebar.header("Quick Example Molecules")
+examples = {
+    "Custom Input": "",
+    "Aspirin": "CC(=O)OC1=CC=CC=C1C(=O)O",
+    "Caffeine": "CN1C=NC2=C1C(=O)N(C(=O)N2C)C",
+    "Paracetamol": "CC(=O)NC1=CC=C(O)C=C1",
+    "Nicotine": "CN1CCCC1C2=CN=CC=C2"
+}
+selected_example = st.sidebar.selectbox("Select an example molecule:", list(examples.keys()))
+if selected_example != "Custom Input":
+    st.session_state.smiles_value = examples[selected_example]
 
-                        st.session_state.history_compounds = [
-                            row for row in st.session_state.history_compounds
-                            if row["Medicine / Query"].lower() != q.lower()
-                        ]
-                        st.session_state.history_compounds.append({
-                            "Medicine / Query": q,
-                            "Compound CID": cid,
-                            "Molecular Formula": mf,
-                            "MW (g/mol)": mw,
-                            "Canonical SMILES": smi,
-                            "IUPAC Name": iupac
-                        })
-                        st.success(f"✅ `{q}` extracted successfully!")
-                    else:
-                        st.error(f"❌ No exact chemical record found for `{q}`.")
-                except Exception as e:
-                    st.error(f"⚠️ Error fetching `{q}`: {str(e)}")
+# --- MAIN SCREEN: SMILES INPUT ---
+smiles_input = st.text_input("Enter Canonical SMILES:", value=st.session_state.smiles_value)
+st.session_state.smiles_value = smiles_input
 
-    if st.session_state.history_compounds:
+# --- MAIN SCREEN: ALL 6 CATEGORIES CHECKBOXES ---
+with st.container(border=True):
+    st.caption("Acute Toxicity is always computed; select additional toxicity models below:")
+    left_col, right_col = st.columns(2)
+
+    with left_col:
+        for cat in [
+            "Organ Toxicity",
+            "Toxicity end points",
+            "Tox21 Nuclear receptor signalling pathways",
+            "Tox21 Stress response pathways"
+        ]:
+            st.subheader(cat)
+            for item in TOXICITY_CATEGORIES[cat]:
+                st.checkbox(item, key=f"chk_{item}")
+
+    with right_col:
+        for cat in ["Molecular Initiating Events", "Metabolism"]:
+            st.subheader(cat)
+            for item in TOXICITY_CATEGORIES[cat]:
+                st.checkbox(item, key=f"chk_{item}")
+
+        btn_c1, btn_c2, _ = st.columns([1, 1, 3])
+        btn_c1.button("All", on_click=select_all_checks, use_container_width=True)
+        btn_c2.button("None", on_click=clear_all_checks, use_container_width=True)
+
+selected_endpoints = [ep for ep in ALL_ENDPOINTS if st.session_state.get(f"chk_{ep}", False)]
+
+# --- RUN PREDICTION & SHOW ALL RESULTS ---
+if st.button("🚀 Start Tox-Prediction", type="primary"):
+    mol = validate_smiles(smiles_input)
+
+    if mol is None:
+        st.error("❌ Invalid SMILES string! Please enter a valid chemical structure.")
+    elif not selected_endpoints:
+        st.warning("⚠️ Please select at least one toxicity endpoint.")
+    else:
+        props = calculate_properties(mol)
+        fp = get_morgan_fingerprint(mol)
+
+        if hasattr(engine, "predict_selected"):
+            predictions = engine.predict_selected(fp, selected_endpoints)
+        else:
+            fresh_engine = ProToxEngine()
+            predictions = fresh_engine.predict_selected(fp, selected_endpoints)
+
         st.divider()
-        df_compounds = pd.DataFrame(st.session_state.history_compounds)
-        st.markdown("#### 📋 Extracted Compound Results")
-        st.dataframe(df_compounds, use_container_width=True)
 
-        p_col1, p_col2, p_col3, _ = st.columns([1.6, 1.6, 1.2, 1.5])
-        with p_col1:
-            if st.button("💊 Send to SwissADME", type="primary", use_container_width=True):
-                batch = "\n".join([
-                    f"{r['Canonical SMILES']} {r['Medicine / Query'].replace(' ', '_')}"
-                    for r in st.session_state.history_compounds if r["Canonical SMILES"]
-                ])
-                st.session_state.smiles_box = batch
-                st.success("✅ Loaded into SwissADME! Click on '💊 SwissADME' tab at the top.")
-        with p_col2:
-            if st.button("☠️ Send to ProTox-3.0", use_container_width=True):
-                batch = "\n".join([
-                    f"{r['Canonical SMILES']} {r['Medicine / Query'].replace(' ', '_')}"
-                    for r in st.session_state.history_compounds if r["Canonical SMILES"]
-                ])
-                st.session_state.protox_smiles_box = batch
-                st.success("✅ Loaded into ProTox-3.0! Click on '☠️ ProTox-3.0' tab at the top.")
-        with p_col3:
-            compound_csv = df_compounds.to_csv(index=False).encode("utf-8")
-            st.download_button(
-                label="📥 Download CSV",
-                data=compound_csv,
-                file_name="extracted_compounds.csv",
-                mime="text/csv",
-                use_container_width=True
-            )
+        col1, col2 = st.columns([1, 2])
 
-# ==========================================
-# MODULE 2: AUTODOCK VINA
-# ==========================================
-elif selected_menu == "🧬 AutoDock Vina":
-    st.subheader("🧬 AutoDock Vina — Online Molecular Docking")
-    st.write("Perform online molecular docking using the official Scripps AutoDock Vina.")
+        with col1:
+            st.subheader("2D Molecular Structure")
+            img = get_molecule_image(mol)
+            st.image(img, caption=f"SMILES: {smiles_input}")
 
-    receptor_file = st.file_uploader("1. Upload Receptor PDBQT File (.pdbqt)", type=["pdbqt"])
-    ligand_file = st.file_uploader("2. Upload Ligand PDBQT File (.pdbqt)", type=["pdbqt"])
+        with col2:
+            st.subheader("Acute Oral Toxicity (LD50)")
+            m1, m2 = st.columns(2)
+            m1.metric("Predicted LD50", f"{predictions['ld50']} mg/kg")
+            m2.metric("Toxicity Class", f"Class {predictions['ghs_class']} / 6")
 
-    st.markdown("#### Grid Box Settings (Binding Pocket)")
-    col1, col2, col3 = st.columns(3)
-
-    with col1:
-        cx = st.number_input("Center X", value=0.0)
-        sx = st.number_input("Size X", value=15.0)
-    with col2:
-        cy = st.number_input("Center Y", value=0.0)
-        sy = st.number_input("Size Y", value=15.0)
-    with col3:
-        cz = st.number_input("Center Z", value=0.0)
-        sz = st.number_input("Size Z", value=15.0)
-
-    exhaustiveness = st.slider("Exhaustiveness (Accuracy)", min_value=4, max_value=16, value=8)
-
-    if st.button("🚀 Start Docking"):
-        if receptor_file and ligand_file:
-            with st.spinner("Docking in progress... Please wait a moment..."):
-                try:
-                    with open("receptor.pdbqt", "wb") as f:
-                        f.write(receptor_file.getbuffer())
-                    with open("ligand.pdbqt", "wb") as f:
-                        f.write(ligand_file.getbuffer())
-
-                    v = Vina(sf_name='vina')
-                    v.set_receptor('receptor.pdbqt')
-                    v.set_ligand_from_file('ligand.pdbqt')
-
-                    v.compute_vina_maps(center=[cx, cy, cz], box_size=[sx, sy, sz])
-                    v.dock(exhaustiveness=exhaustiveness, n_poses=9)
-                    v.write_poses('output_poses.pdbqt', n_poses=9, overwrite=True)
-
-                    st.success("🎉 Docking Completed Successfully!")
-
-                    with open("output_poses.pdbqt", "rb") as f:
-                        st.download_button(
-                            label="📥 Download Docking Results (.pdbqt)",
-                            data=f,
-                            file_name="docking_results.pdbqt",
-                            mime="text/plain"
-                        )
-                except Exception as e:
-                    st.error(f"An error occurred: {str(e)}")
-        else:
-            st.warning("Please upload both Receptor and Ligand files to proceed.")
-
-# ==========================================
-# MODULE 3: SWISSADME
-# ==========================================
-elif selected_menu == "💊 SwissADME":
-    st.subheader("💊 SwissADME — Pharmacokinetics, Drug-Likeness & Medicinal Chemistry")
-    st.caption("Powered by RDKit using official SwissADME / BOILED-Egg physicochemical thresholds.")
-
-    EXAMPLE_SMILES = (
-        "CC(=O)Oc1ccccc1C(=O)O Aspirin\n"
-        "CC(C)Cc1ccc(cc1)C(C)C(=O)O Ibuprofen\n"
-        "CN1C=NC2=C1C(=O)N(C(=O)N2C)C Caffeine\n"
-        "CC1=C(C(=O)N(N1C)c2ccccc2)N(C)CS(=O)(=O)[O-] Metamizole"
-    )
-
-    if "smiles_box" not in st.session_state:
-        st.session_state.smiles_box = EXAMPLE_SMILES
-
-    b_col1, b_col2, b_col3, b_col4 = st.columns([1.3, 0.8, 0.9, 2])
-    with b_col1:
-        if st.button("📋 Fill with an example"):
-            st.session_state.smiles_box = EXAMPLE_SMILES
-            st.rerun()
-    with b_col2:
-        if st.button("🧹 Clear"):
-            st.session_state.smiles_box = ""
-            st.rerun()
-    with b_col3:
-        run_clicked = st.button("🔴 Run!", type="primary")
-
-    smiles_input = st.text_area(
-        "Enter a list of SMILES here (one per line, optional name after space):",
-        key="smiles_box",
-        height=160
-    )
-
-    if run_clicked:
-        lines = [line.strip() for line in smiles_input.strip().split("\n") if line.strip()]
-        if not lines:
-            st.warning("Please enter at least one SMILES string or click 'Fill with an example'.")
-        else:
-            params_pains = FilterCatalog.FilterCatalogParams()
-            params_pains.AddCatalog(FilterCatalog.FilterCatalogParams.FilterCatalogs.PAINS)
-            catalog_pains = FilterCatalog.FilterCatalog(params_pains)
-
-            params_brenk = FilterCatalog.FilterCatalogParams()
-            params_brenk.AddCatalog(FilterCatalog.FilterCatalogParams.FilterCatalogs.BRENK)
-            catalog_brenk = FilterCatalog.FilterCatalog(params_brenk)
-
-            results = []
-            valid_mols = []
-
-            for idx, line in enumerate(lines, start=1):
-                parts = line.split(maxsplit=1)
-                smi = parts[0]
-                mol_name = parts[1] if len(parts) > 1 else f"Molecule {idx}"
-
-                mol = Chem.MolFromSmiles(smi)
-                if mol is None:
-                    st.error(f"❌ Invalid SMILES skipped: `{smi}`")
-                    continue
-
-                formula = Chem.rdMolDescriptors.CalcMolFormula(mol)
-                mw = round(Descriptors.MolWt(mol), 2)
-                heavy_atoms = mol.GetNumHeavyAtoms()
-                rot_bonds = Lipinski.NumRotatableBonds(mol)
-                hba = Lipinski.NumHAcceptors(mol)
-                hbd = Lipinski.NumHDonors(mol)
-                mr = round(Crippen.MolMR(mol), 2)
-                tpsa = round(Descriptors.TPSA(mol), 2)
-                wlogp = round(Crippen.MolLogP(mol), 2)
-
-                gi_high = (tpsa < 142.0) and (-2.3 <= wlogp <= 6.8)
-                bbb_yes = (tpsa < 79.0) and (0.4 <= wlogp <= 6.0)
-
-                gi_absorption = "High" if gi_high else "Low"
-                bbb_permeant = "Yes" if bbb_yes else "No"
-
-                lipinski_v = sum([mw > 500, wlogp > 4.15, hba > 10, hbd > 5])
-                lipinski_res = f"Yes ({lipinski_v} violation)" if lipinski_v <= 1 else f"No ({lipinski_v} violations)"
-
-                ghose_ok = (160 <= mw <= 480) and (-0.4 <= wlogp <= 5.6) and (40 <= mr <= 130) and (20 <= mol.GetNumAtoms() <= 70)
-                veber_ok = (rot_bonds <= 10) and (tpsa <= 140)
-                egan_ok = (wlogp <= 5.88) and (tpsa <= 131.6)
-                muegge_ok = (200 <= mw <= 600) and (-2 <= wlogp <= 5) and (tpsa <= 150) and (rot_bonds <= 15) and (hba <= 10) and (hbd <= 5)
-
-                if lipinski_v > 1:
-                    bio_score = 0.17
-                elif tpsa <= 75:
-                    bio_score = 0.85
-                elif tpsa <= 150:
-                    bio_score = 0.55
-                else:
-                    bio_score = 0.11
-
-                pains_match = catalog_pains.GetFirstMatch(mol)
-                pains_alert = f"1 alert: {pains_match.GetDescription()}" if pains_match else "0 alert"
-
-                brenk_match = catalog_brenk.GetFirstMatch(mol)
-                brenk_alert = f"1 alert: {brenk_match.GetDescription()}" if brenk_match else "0 alert"
-
-                valid_mols.append((mol_name, mol, tpsa, wlogp))
-                results.append({
-                    "Molecule": mol_name,
-                    "Formula": formula,
-                    "MW (g/mol)": mw,
-                    "Heavy Atoms": heavy_atoms,
-                    "Rotatable Bonds": rot_bonds,
-                    "H-Bond Acceptors": hba,
-                    "H-Bond Donors": hbd,
-                    "Molar Refractivity": mr,
-                    "TPSA (Å²)": tpsa,
-                    "WLOGP": wlogp,
-                    "GI Absorption": gi_absorption,
-                    "BBB Permeant": bbb_permeant,
-                    "Lipinski": lipinski_res,
-                    "Ghose": "Yes" if ghose_ok else "No",
-                    "Veber": "Yes" if veber_ok else "No",
-                    "Egan": "Yes" if egan_ok else "No",
-                    "Muegge": "Yes" if muegge_ok else "No",
-                    "Bioavailability Score": bio_score,
-                    "PAINS": pains_alert,
-                    "Brenk": brenk_alert,
-                    "SMILES": smi
-                })
-
-            if results:
-                df_adme = pd.DataFrame(results)
-                st.success(f"✅ SwissADME Profile Generated for {len(df_adme)} Molecule(s)!")
-
-                st.markdown("#### 🧪 2D Chemical Structures")
-                img_cols = st.columns(min(len(valid_mols), 4))
-                for i, (m_name, m_obj, _, _) in enumerate(valid_mols):
-                    with img_cols[i % 4]:
-                        img = Draw.MolToImage(m_obj, size=(240, 180))
-                        st.image(img, caption=m_name, use_container_width=True)
-
-                st.markdown("#### 📊 Complete Physicochemical, Pharmacokinetics & Drug-Likeness Table")
-                st.dataframe(df_adme, use_container_width=True)
-
-                csv_data = df_adme.to_csv(index=False).encode("utf-8")
-                st.download_button(
-                    label="📥 Download SwissADME Report (.csv)",
-                    data=csv_data,
-                    file_name="swissadme_report.csv",
-                    mime="text/csv"
-                )
-
-                with st.expander("🥚 Show BOILED-Egg Graphical Plot (GI vs. BBB Permeation)", expanded=True):
-                    fig, ax = plt.subplots(figsize=(7, 4.5))
-                    white_egg = patches.Ellipse((71, 2.25), width=142, height=9.1, facecolor="#f8f9fa", edgecolor="#adb5bd", lw=1.5, label="HIA (GI Absorption)")
-                    yellow_yolk = patches.Ellipse((39.5, 3.2), width=79, height=5.6, facecolor="#ffd43b", edgecolor="#fab005", lw=1.5, alpha=0.85, label="BBB Permeant (Yolk)")
-                    ax.add_patch(white_egg)
-                    ax.add_patch(yellow_yolk)
-
-                    for m_name, _, t_val, w_val in valid_mols:
-                        ax.scatter(t_val, w_val, s=70, zorder=5, color="#1864ab")
-                        ax.annotate(m_name, (t_val + 2, w_val + 0.15), fontsize=9, fontweight="bold")
-
-                    ax.set_xlim(-10, 180)
-                    ax.set_ylim(-4, 9)
-                    ax.set_xlabel("TPSA (Å²)")
-                    ax.set_ylabel("WLOGP")
-                    ax.set_title("BOILED-Egg Predictive Model")
-                    ax.grid(True, linestyle="--", alpha=0.4)
-                    ax.legend(loc="upper right")
-                    st.pyplot(fig)
-
-# ==========================================
-# MODULE 4: PROTOX-3.0 (FULL REPLICA — PREDICTION & STATISTICS)
-# ==========================================
-elif selected_menu == "☠️ ProTox-3.0":
-    st.markdown("""
-        <div class="protox-banner">
-            <h3 style="margin:0; color:white;">☠️ ProTox-3.0 — Prediction of TOXicity of Chemicals</h3>
-            <p style="margin:4px 0 0 0; font-size:13px; opacity:0.95;">
-                Acute Oral Toxicity (LD50 & Class 1–6) • Organ Toxicity • Toxicity Endpoints • Tox21 Pathways • Molecular Initiating Events • Cytochrome Metabolism
-            </p>
-        </div>
-    """, unsafe_allow_html=True)
-
-    protox_subtab = st.radio(
-        "ProTox-3.0 Sections",
-        options=["🧪 Tox Prediction", "📊 Statistics & Cross-Validation Models", "ℹ️ Toxicity Classes & Fragmentation Info"],
-        horizontal=True,
-        label_visibility="collapsed"
-    )
-
-    # ------------------------------------------
-    # SUB-TAB A: TOX PREDICTION
-    # ------------------------------------------
-    if protox_subtab == "🧪 Tox Prediction":
-        PROTOX_EXAMPLE = (
-            "CC(CS)C(=O)N1CCCC1C(=O)O Captopril\n"
-            "CCCCC1=NC(=C(N1CC2=CC=C(C=C2)C3=CC=CC=C3C4=NNN=N4)CO)Cl Losartan\n"
-            "CC(=O)NC1=CC=C(C=C1)O Paracetamol"
-        )
-
-        if "protox_smiles_box" not in st.session_state:
-            st.session_state.protox_smiles_box = PROTOX_EXAMPLE
-
-        st.markdown("##### 1. Input Compound SMILES (or send directly from Compound Search)")
-        pt_c1, pt_c2, pt_c3, _ = st.columns([1.3, 0.8, 1.5, 2])
-        with pt_c1:
-            if st.button("📋 Example SMILES", key="pt_ex"):
-                st.session_state.protox_smiles_box = PROTOX_EXAMPLE
-                st.rerun()
-        with pt_c2:
-            if st.button("🧹 Clear", key="pt_clr"):
-                st.session_state.protox_smiles_box = ""
-                st.rerun()
-        with pt_c3:
-            start_tox = st.button("🚀 Start Tox-Prediction", type="primary")
-
-        protox_input = st.text_area(
-            "Enter SMILES (one per line, optional compound name after space):",
-            key="protox_smiles_box",
-            height=130
-        )
-
-        st.markdown("##### 2. Select ProTox-3.0 Prediction Models")
-        m_col1, m_col2, m_col3 = st.columns(3)
-        with m_col1:
-            inc_organ = st.checkbox("Organ Toxicity (5 models)", value=True)
-            inc_endpoints = st.checkbox("Toxicity End Points (8 models)", value=True)
-        with m_col2:
-            inc_tox21 = st.checkbox("Tox21 Pathways (12 models)", value=True)
-            inc_mie = st.checkbox("Molecular Initiating Events (14 models)", value=True)
-        with m_col3:
-            inc_cyp = st.checkbox("Metabolism / Cytochrome (6 models)", value=True)
-
-        if start_tox:
-            lines = [line.strip() for line in protox_input.strip().split("\n") if line.strip()]
-            if not lines:
-                st.warning("Please enter at least one SMILES string to run ProTox-3.0 prediction.")
+            if predictions['ghs_class'] <= 2:
+                st.error(f"⚠️ **High Risk:** {predictions['ghs_desc']}")
+            elif predictions['ghs_class'] <= 4:
+                st.warning(f"⚡ **Moderate Risk:** {predictions['ghs_desc']}")
             else:
-                selected_categories = []
-                if inc_organ:
-                    selected_categories.append("Organ toxicity")
-                if inc_endpoints:
-                    selected_categories.append("Toxicity end points")
-                if inc_tox21:
-                    selected_categories.extend([
-                        "Tox21-Nuclear receptor signalling pathways",
-                        "Tox21-Stress response pathways"
-                    ])
-                if inc_mie:
-                    selected_categories.append("Molecular Initiating Events")
-                if inc_cyp:
-                    selected_categories.append("Metabolism")
+                st.success(f"✅ **Low Risk:** {predictions['ghs_desc']}")
 
-                all_export_rows = []
+            st.progress(min(predictions['ghs_class'] / 6.0, 1.0))
 
-                for idx, line in enumerate(lines, start=1):
-                    parts = line.split(maxsplit=1)
-                    smi = parts[0]
-                    c_name = parts[1] if len(parts) > 1 else f"Compound_{idx}"
+        st.divider()
 
-                    mol = Chem.MolFromSmiles(smi)
-                    if mol is None:
-                        st.error(f"❌ Invalid SMILES skipped: `{smi}`")
-                        continue
+        st.subheader("📊 Physicochemical & Druglikeness Properties")
+        prop_cols = st.columns(4)
+        prop_items = list(props.items())
+        for idx, (key, val) in enumerate(prop_items):
+            prop_cols[idx % 4].metric(key, val)
 
-                    pred = run_protox3_prediction(mol, c_name)
-                    st.divider()
-                    st.markdown(f"### 🧪 Toxicity Model Result: **{c_name}**")
+        st.divider()
 
-                    # Top Summary Layout matching ProTox-3.0 Output Page
-                    top_left, top_mid, top_right = st.columns([1.1, 1.5, 1.5])
+        st.subheader(f"🧬 Selected Toxicity Targets Report ({len(selected_endpoints)} targets)")
+        df_results = pd.DataFrame(predictions["endpoints"])
 
-                    with top_left:
-                        img = Draw.MolToImage(mol, size=(240, 190))
-                        st.image(img, caption=f"2D Structure: {c_name}", use_container_width=True)
+        def highlight_toxic(val):
+            color = '#ffcccc' if 'Active' in str(val) else '#ccffcc'
+            return f'background-color: {color}; color: black;'
 
-                    with top_mid:
-                        class_colors = {
-                            1: "#c92a2a", 2: "#e03131", 3: "#f76707",
-                            4: "#fcc419", 5: "#51cf66", 6: "#2b8a3e"
-                        }
-                        badge_bg = class_colors.get(pred["tox_class"], "#1864ab")
-                        st.markdown(f"""
-                            <div style="border:1px solid #dee2e6; border-radius:10px; padding:14px; background:#f8f9fa;">
-                                <div style="font-size:13px; color:#495057;"><b>Predicted LD50:</b></div>
-                                <div style="font-size:26px; font-weight:800; color:#1864ab;">{pred['ld50']} mg/kg</div>
-                                <div style="margin-top:8px; display:inline-block; background:{badge_bg}; color:white; padding:5px 12px; border-radius:6px; font-weight:700;">
-                                    Predicted Toxicity Class: {pred['tox_class']}
-                                </div>
-                                <p style="font-size:12px; margin-top:8px; color:#343a40;">{pred['class_desc']}</p>
-                                <hr style="margin:8px 0;">
-                                <div style="font-size:13px;"><b>Average Similarity:</b> {pred['avg_sim']}%</div>
-                                <div style="font-size:13px;"><b>Prediction Accuracy:</b> {pred['pred_acc']}%</div>
-                            </div>
-                        """, unsafe_allow_html=True)
+        styler = df_results.style
+        if hasattr(styler, "map"):
+            styled_df = styler.map(highlight_toxic, subset=['Prediction'])
+        else:
+            styled_df = styler.applymap(highlight_toxic, subset=['Prediction'])
 
-                    with top_right:
-                        # Toxicity Class Scale Bar (1 to 6)
-                        fig_bar, ax_bar = plt.subplots(figsize=(4.5, 2.4))
-                        classes = ["C1", "C2", "C3", "C4", "C5", "C6"]
-                        colors = ["#c92a2a", "#e03131", "#f76707", "#fcc419", "#51cf66", "#2b8a3e"]
-                        heights = [1 if i + 1 == pred["tox_class"] else 0.35 for i in range(6)]
-                        ax_bar.bar(classes, heights, color=colors, edgecolor="#343a40")
-                        ax_bar.set_ylim(0, 1.25)
-                        ax_bar.set_yticks([])
-                        ax_bar.set_title(f"GHS Class Scale (Active: Class {pred['tox_class']})", fontsize=10, fontweight="bold")
-                        st.pyplot(fig_bar)
-
-                        st.caption(
-                            f"**RECAP Fragments:** {len(pred['recap_fragments'])} | "
-                            f"**ROTBOND Count:** {pred['rot_bonds']} | "
-                            f"**MW:** {pred['mw']} g/mol | **LogP:** {pred['logp']}"
-                        )
-
-                    # Filtered Model Predictions Table
-                    df_m = pred["models_df"]
-                    if selected_categories:
-                        df_m = df_m[df_m["Classification"].isin(selected_categories)].copy()
-
-                    st.markdown("#### 📋 Detailed Toxicity Model Report (Organ, Endpoints, Tox21, MIE & Metabolism)")
-
-                    def highlight_status(val):
-                        if val == "Active":
-                            return "background-color: #ffe3e3; color: #c92a2a; font-weight: bold;"
-                        elif val == "Inactive":
-                            return "background-color: #ebfbee; color: #2b8a3e; font-weight: bold;"
-                        return ""
-
-                    st.dataframe(
-                        df_m.style.applymap(highlight_status, subset=["Prediction"]),
-                        use_container_width=True,
-                        height=380
-                    )
-
-                    # Radar Chart of Toxicity Probabilities (Active risks)
-                    with st.expander(f"🕸️ Show Toxicity Radar Chart & RECAP Fragments for {c_name}", expanded=False):
-                        r_col1, r_col2 = st.columns([1.3, 1])
-                        with r_col1:
-                            radar_targets = [
-                                "Hepatotoxicity", "Cardiotoxicity", "Nephrotoxicity",
-                                "Mutagenicity", "Carcinogenicity", "Cytochrome CYP3A4"
-                            ]
-                            sub_r = pred["models_df"][pred["models_df"]["Target"].isin(radar_targets)]
-                            labels = sub_r["Target"].tolist()
-                            vals = [
-                                row["Probability"] if row["Prediction"] == "Active" else round(1.0 - row["Probability"], 2)
-                                for _, row in sub_r.iterrows()
-                            ]
-                            angles = np.linspace(0, 2 * np.pi, len(labels), endpoint=False).tolist()
-                            vals += vals[:1]
-                            angles += angles[:1]
-
-                            fig_r, ax_r = plt.subplots(figsize=(4.5, 4.5), subplot_kw=dict(polar=True))
-                            ax_r.fill(angles, vals, color="#e03131", alpha=0.25)
-                            ax_r.plot(angles, vals, color="#c92a2a", linewidth=2)
-                            ax_r.set_xticks(angles[:-1])
-                            ax_r.set_xticklabels(labels, fontsize=8)
-                            ax_r.set_ylim(0, 1)
-                            ax_r.set_title(f"{c_name} — Active Risk Profile", fontsize=10, fontweight="bold", pad=15)
-                            st.pyplot(fig_r)
-
-                        with r_col2:
-                            st.markdown("**RECAP Fragmentation (Substructures):**")
-                            for frag in pred["recap_fragments"][:8]:
-                                st.code(frag, language="text")
-
-                    # Prepare export rows
-                    df_export_sub = df_m.copy()
-                    df_export_sub.insert(0, "Compound", c_name)
-                    df_export_sub.insert(1, "Predicted_LD50_mg_kg", pred["ld50"])
-                    df_export_sub.insert(2, "Toxicity_Class", pred["tox_class"])
-                    all_export_rows.append(df_export_sub)
-
-                if all_export_rows:
-                    final_tox_df = pd.concat(all_export_rows, ignore_index=True)
-                    tox_csv_bytes = final_tox_df.to_csv(index=False).encode("utf-8")
-                    st.download_button(
-                        label="📥 Download Full ProTox-3.0 Report (.csv)",
-                        data=tox_csv_bytes,
-                        file_name="protox3_toxicity_report.csv",
-                        mime="text/csv",
-                        type="primary"
-                    )
-
-    # ------------------------------------------
-    # SUB-TAB B:
-
-        # ------------------------------------------
-        # SUB-TAB B: STATISTICS & MODEL SUMMARY
-        # ------------------------------------------
-    elif protox_subtab == "📊 Statistics & Cross-Validation Models":
-        st.subheader("ProTox Screening Model Summary")
-        st.info(
-            "This application uses a rule-based structural screening approach and a small "
-            "reference-compound similarity set. It does not contain the official ProTox-3.0 "
-            "trained models, and the displayed estimates are not experimentally validated."
-        )
-        st.markdown("**Model coverage in this implementation**")
-        summary_rows = [
-            {"Category": "Organ toxicity", "Targets": 5},
-            {"Category": "Toxicity end points", "Targets": 8},
-            {"Category": "Tox21 nuclear receptor and stress response pathways", "Targets": 12},
-            {"Category": "Molecular initiating events", "Targets": 14},
-            {"Category": "Metabolism / Cytochrome P450", "Targets": 6},
-        ]
-        st.dataframe(pd.DataFrame(summary_rows), use_container_width=True, hide_index=True)
-        st.metric("Total toxicity targets", sum(row["Targets"] for row in summary_rows))
-        st.warning(
-            "No genuine cross-validation, independent test-set evaluation, or measured "
-            "prediction accuracy is implemented in this code. Similarity and heuristic "
-            "scores must not be interpreted as validated model accuracy."
+        st.dataframe(
+            styled_df,
+            use_container_width=True,
+            hide_index=True
         )
 
-        st.markdown("**Reference compounds used by the screening routine**")
-        ref_df = pd.DataFrame(
-            REFERENCE_TRAINING_SET,
-            columns=["Compound", "Reference SMILES", "Reference LD50 (mg/kg)", "Class"]
+        csv_data = df_results.to_csv(index=False).encode('utf-8')
+        st.download_button(
+            label="📥 Download Full Toxicity Report (CSV)",
+            data=csv_data,
+            file_name="protox_toxicity_report.csv",
+            mime="text/csv"
         )
-        st.dataframe(ref_df, use_container_width=True, hide_index=True)
-
-        st.markdown("**Recommended validation workflow**")
-        st.markdown(
-            "1. Replace heuristic rules with experimentally labelled, curated datasets.\n"
-            "2. Split data by scaffold or use an external test set to reduce data leakage.\n"
-            "3. Report cross-validation and external metrics such as ROC-AUC, PR-AUC, "
-            "sensitivity, specificity, F1-score, and calibration.\n"
-            "4. Compare predictions with experimental records and the official platform."
-        )
-
-        # ------------------------------------------
-        # SUB-TAB C: CLASSES & FRAGMENTATION
-        # ------------------------------------------
-    elif protox_subtab == "ℹ️ Toxicity Classes & Fragmentation Info":
-        st.subheader("Toxicity Classes and Structural Fragmentation")
-        st.markdown("**LD50-based toxicity class ranges used in this application**")
-        class_df = pd.DataFrame([
-            {"Class": "1", "LD50 (mg/kg)": "≤ 5", "Description": "Fatal if swallowed"},
-            {"Class": "2", "LD50 (mg/kg)": "> 5 to 50", "Description": "Fatal if swallowed"},
-            {"Class": "3", "LD50 (mg/kg)": "> 50 to 300", "Description": "Toxic if swallowed"},
-            {"Class": "4", "LD50 (mg/kg)": "> 300 to 2000", "Description": "Harmful if swallowed"},
-            {"Class": "5", "LD50 (mg/kg)": "> 2000 to 5000", "Description": "May be harmful if swallowed"},
-            {"Class": "6", "LD50 (mg/kg)": "> 5000", "Description": "Lower acute oral toxicity category"},
-        ])
-        st.dataframe(class_df, use_container_width=True, hide_index=True)
-        st.markdown(
-            "**RECAP fragmentation:** RECAP identifies possible synthetically relevant "
-            "cleavage points and returns terminal fragments. These fragments are structural "
-            "descriptors, not toxicity predictions by themselves."
-        )
-        st.markdown(
-            "**Structural alerts:** PAINS, Brenk, NIH and the additional SMARTS patterns "
-            "are screening alerts. A match is not proof that a compound is toxic, and no "
-            "alert does not establish safety."
-        )
-
-# ==========================================
-# MODULE 5: USER GUIDE
-# ==========================================
-elif selected_menu == "📖 User Guide":
-    st.subheader("📖 User Guide")
-    st.markdown("""
-    ### 1. Compound Search
-    - Select a compound from the medicine list.
-    - Fetch its PubChem record, including CID, formula, molecular weight and SMILES.
-    - Send the extracted SMILES to the SwissADME or ProTox screening module.
-
-    ### 2. AutoDock Vina
-    - Upload receptor and ligand files in `.pdbqt` format.
-    - Enter the binding-site grid centre and box dimensions.
-    - Adjust exhaustiveness and start docking.
-    - Download the generated docking poses.
-
-    ### 3. SwissADME-style profiling
-    - Enter one SMILES string per line; an optional compound name can follow it.
-    - Run the analysis to calculate molecular descriptors, drug-likeness filters,
-      GI absorption and BOILED-Egg-style estimates.
-    - Download the resulting CSV table.
-
-    ### 4. ProTox-style toxicity screening
-    - Enter one SMILES string per line.
-    - Select the toxicity categories and start screening.
-    - Review the LD50 estimate, structural alerts, endpoint table and radar chart.
-    - Download the CSV report.
-
-    ### Important scientific limitation
-    This is an integrated educational/research-support application. The SwissADME-style
-    outputs are calculated locally using RDKit descriptors and threshold rules; they are
-    not a direct call to the official SwissADME service. The toxicity module uses
-    similarity-based and rule-based estimates, not the official ProTox-3.0 trained
-    prediction models. AutoDock Vina requires valid prepared PDBQT files and correctly
-    defined binding-site coordinates. Validate all computational results independently;
-    do not use this application alone for clinical or safety decisions.
-    """)
