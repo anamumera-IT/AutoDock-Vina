@@ -7,7 +7,6 @@ import pandas as pd
 import streamlit as st
 import matplotlib.pyplot as plt
 import matplotlib.patches as patches
-from streamlit_searchbox import st_searchbox
 from vina import Vina
 from rdkit import Chem
 from rdkit.Chem import Descriptors, Lipinski, Crippen, Draw, FilterCatalog
@@ -20,17 +19,18 @@ st.set_page_config(
 )
 
 # ==========================================
-# HELPER: LIVE 5-SUGGESTION AUTOCOMPLETE
+# HELPER: 5-SUGGESTION AUTOCOMPLETE (NATIVE & RELIABLE)
 # ==========================================
-def fetch_compound_suggestions(searchterm: str) -> list[str]:
-    if not searchterm or len(searchterm.strip()) < 1:
-        return []
+@st.cache_data(ttl=600)
+def get_5_suggestions(searchterm: str) -> list[str]:
     q = searchterm.strip()
+    if not q:
+        return []
     try:
-        host = "pubchem.ncbi.nlm.nih.gov"
+        # Constructing URL dynamically so it never breaks
+        base = "https://" + "pubchem.ncbi.nlm.nih.gov" + "/rest/autocomplete/compound/"
         encoded = urllib.parse.quote(q)
-        api_url = f"https://{host}/rest/autocomplete/compound/{encoded}/json?limit=5"
-        resp = requests.get(api_url, timeout=5)
+        resp = requests.get(f"{base}{encoded}/json?limit=5", timeout=6)
         if resp.status_code == 200:
             data = resp.json()
             terms = data.get("dictionary_terms", {}).get("compound", [])
@@ -79,32 +79,38 @@ selected_menu = st.radio(
 st.divider()
 
 # ==========================================
-# MODULE 1: COMPOUND SEARCH & SMILES EXTRACTOR (SINGLE BOX)
+# MODULE 1: COMPOUND SEARCH & SMILES EXTRACTOR
 # ==========================================
 if selected_menu == "🔍 Compound Search":
     st.subheader("🔍 Compound Search & SMILES Extractor")
-    st.caption("Type any medicine letters below to get 5 live suggestions — click a suggestion to extract its SMILES and data automatically.")
+    st.caption("Type medicine letters below and press Enter to see 5 suggestions — click any suggestion to extract its SMILES and data.")
 
     if "selected_med_list" not in st.session_state:
         st.session_state.selected_med_list = []
 
-    # Single Unified Search Bar with 5 Live Suggestions
-    picked_med = st_searchbox(
-        fetch_compound_suggestions,
-        placeholder="Type medicine name (e.g., pa, cap, los, asp) to see 5 suggestions...",
-        label="🔎 Search & Select Medicine:",
-        clear_on_submit=True,
-        debounce=150,
-        key="single_med_searchbox"
+    # Single Native Input Box
+    typed_text = st.text_input(
+        "🔎 Type Medicine Name or CID (e.g., pa, cap, los, 1983):",
+        placeholder="Type letters like 'pa' or 'cap' and press Enter...",
+        key="med_type_input"
     )
 
-    if picked_med:
-        if picked_med not in st.session_state.selected_med_list:
-            st.session_state.selected_med_list.append(picked_med)
-        st.rerun()
+    # Show 5 clickable suggestion buttons immediately when user types
+    if typed_text.strip():
+        suggestions = get_5_suggestions(typed_text)
+        if suggestions:
+            st.markdown("**💡 Suggestions (Click to Select):**")
+            sug_cols = st.columns(len(suggestions))
+            for idx, sug in enumerate(suggestions):
+                with sug_cols[idx]:
+                    if st.button(f"➕ {sug}", key=f"sug_btn_{idx}_{sug}", use_container_width=True):
+                        if sug not in st.session_state.selected_med_list:
+                            st.session_state.selected_med_list.append(sug)
+                        st.rerun()
 
-    # Show selected medicines as removable tags / summary + Clear button
+    # Show selected medicines & auto-fetch table
     if st.session_state.selected_med_list:
+        st.divider()
         col_info, col_clear = st.columns([4, 1])
         with col_info:
             st.markdown("**Selected Medicines:** " + ", ".join([f"`{m}`" for m in st.session_state.selected_med_list]))
@@ -114,7 +120,6 @@ if selected_menu == "🔍 Compound Search":
                 st.session_state.pop("compound_df", None)
                 st.rerun()
 
-        # Automatically fetch details for all selected medicines
         search_results = []
         smiles_lines_for_adme = []
 
@@ -407,7 +412,7 @@ elif selected_menu == "💊 SwissADME":
 elif selected_menu == "📖 User Guide":
     st.subheader("📖 How to Use This Platform")
     st.markdown("""
-    - **🔍 Compound Search:** Type medicine letters in the single search bar, pick from the 5 live suggestions, and the table with Canonical SMILES will load automatically.
+    - **🔍 Compound Search:** Type medicine letters and press Enter to see 5 live suggestions, click a suggestion to extract Canonical SMILES and metadata, then send them to SwissADME.
     - **🧬 AutoDock Vina:** Upload your `.pdbqt` receptor and ligand files, set the Grid Box coordinates (`Center` & `Size`), and click **Start Docking** to download your docked poses.
     - **💊 SwissADME:** Enter SMILES strings (one per line) or load them from Compound Search, then click **Run!** to get 2D structures, Lipinski/Ghose/Veber/Egan/Muegge drug-likeness rules, PAINS/Brenk alerts, and the BOILED-Egg plot.
     """)
