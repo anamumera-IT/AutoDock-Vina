@@ -105,15 +105,10 @@ col_menu, col_link = st.columns([4, 1.3])
 
 selected_menu = st.radio(
     "Navigation Menu",
-    options=[
-        "🔍 Compound Search",
-        "🧬 AutoDock Vina",
-        "💊 SwissADME",
-        "[☠️ Open Portal](https://autodock-vina-cfx7cqnfscwpcjhqn7wppy.streamlit.app/)"
-    ],
+    options=["🔍 Compound Search", "🧬 AutoDock Vina", "💊 SwissADME", "📖 User Guide"],
     horizontal=True,
     label_visibility="collapsed"
-)
+).. yar  User Guide as ki jaga add ho sakta wo oper wala link?
 
 
 st.divider()
