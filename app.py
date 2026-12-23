@@ -1,7 +1,6 @@
 import io
 import base64
-import urllib.parse
-import requests
+import pubchempy as pcp
 import pandas as pd
 import streamlit as st
 import matplotlib.pyplot as plt
@@ -78,28 +77,19 @@ if selected_menu == "🔍 Compound Search":
 
             with st.spinner("Fetching compound data..."):
                 for q in queries:
-                    encoded_q = urllib.parse.quote(q)
-                    id_type = "cid" if q.isdigit() else "name"
-                    url = (
-                        f"https://nih.gov{id_type}/{encoded_q}/"
-                        "property/MolecularFormula,MolecularWeight,CanonicalSMILES,IsomericSMILES,IUPACName/JSON"
-                    )
                     try:
-                        resp = requests.get(url, timeout=15)
-                        if resp.status_code == 200:
-                            data = resp.json()
-                            props = data["PropertyTable"]["Properties"][0]
-                            cid = props.get("CID", "N/A")
-                            smi = (
-                                props.get("CanonicalSMILES")
-                                or props.get("IsomericSMILES")
-                                or props.get("ConnectivitySMILES")
-                                or props.get("SMILES")
-                                or ""
-                            )
-                            mf = props.get("MolecularFormula", "N/A")
-                            mw = props.get("MolecularWeight", "N/A")
-                            iupac = props.get("IUPACName", "N/A")
+                        if q.isdigit():
+                            compounds = [pcp.Compound.from_cid(int(q))]
+                        else:
+                            compounds = pcp.get_compounds(q, "name")
+
+                        if compounds:
+                            comp = compounds[0]
+                            cid = comp.cid or "N/A"
+                            smi = comp.canonical_smiles or comp.isomeric_smiles or ""
+                            mf = comp.molecular_formula or "N/A"
+                            mw = comp.molecular_weight or "N/A"
+                            iupac = comp.iupac_name or "N/A"
 
                             search_results.append({
                                 "Query": q,
