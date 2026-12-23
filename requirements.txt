@@ -10,3 +10,11 @@ pubchempy
 
 requests
 streamlit-searchbox
+
+
+
+numpy
+scikit-learn
+plotly
+
+
