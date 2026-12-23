@@ -98,8 +98,8 @@ st.markdown("""
     .top-header p { margin: 4px 0 0 0; font-size: 14px; opacity: 0.9; }
     </style>
     <div class="top-header">
-       # <h1>🧬 Molecular Docking & Drug Discovery Portal</h1>
-        <p></p>
+       <h1>🧬 Molecular Docking & Drug Discovery Portal</h1>
+        <p>Select a module from the top menu to extract SMILES, run AutoDock Vina, or perform SwissADME analysis</p>
     </div>
 """, unsafe_allow_html=True)
 
