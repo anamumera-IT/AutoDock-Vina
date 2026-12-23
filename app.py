@@ -18,136 +18,67 @@ st.set_page_config(
 )
 
 # ==========================================
-# COMPREHENSIVE MEDICINE & COMPOUND DICTIONARY (A-Z + HYPERTENSION)
+# COMPREHENSIVE MEDICINE & COMPOUND DICTIONARY
 # ==========================================
 MEDICINE_LIST = sorted(list(set([
-    # A
     "Abacavir", "Acarbose", "Acebutolol", "Acetaminophen", "Acetazolamide", "Acetylsalicylic acid",
-    "Acyclovir", "Adalimumab", "Adapalene", "Adefovir", "Adenosine", "Albendazole", "Albuterol",
-    "Alendronate", "Alfuzosin", "Allopurinol", "Almotriptan", "Alprazolam", "Alprostadil",
-    "Alteplase", "Amantadine", "Ambrisentan", "Amikacin", "Amiloride", "Aminophylline",
-    "Amiodarone", "Amitriptyline", "Amlodipine", "Amoxicillin", "Ampicillin", "Anastrozole",
-    "Apixaban", "Aprepitant", "Aripiprazole", "Artemether", "Artesunate", "Ascorbic acid",
-    "Aspirin", "Atazanavir", "Atenolol", "Atomoxetine", "Atorvastatin", "Atropine",
-    "Azathioprine", "Azelastine", "Azithromycin", "Aztreonam",
-    # B
-    "Baclofen", "Balsalazide", "Baricitinib", "Beclomethasone", "Bedaquiline", "Benazepril",
-    "Bendamustine", "Benzocaine", "Benzonatate", "Benztropine", "Betahistine", "Betamethasone",
-    "Betaxolol", "Bevacizumab", "Bexarotene", "Bicalutamide", "Bimatoprost", "Bisacodyl",
-    "Bisoprolol", "Bivalirudin", "Bleomycin", "Bortezomib", "Bosentan", "Brimonidine",
-    "Brinzolamide", "Bromocriptine", "Budesonide", "Bumetanide", "Bupivacaine", "Buprenorphine",
-    "Bupropion", "Buspirone", "Busulfan", "Butorphanol",
-    # C
-    "Cabergoline", "Caffeine", "Calcipotriene", "Calcitriol", "Candesartan", "Capecitabine",
-    "Captopril", "Carbamazepine", "Carbidopa", "Carbimazole", "Carboplatin", "Carisoprodol",
-    "Carmustine", "Carteolol", "Carvedilol", "Caspofungin", "Cefaclor", "Cefadroxil",
-    "Cefazolin", "Cefdinir", "Cefepime", "Cefixime", "Cefotaxime", "Cefpodoxime",
-    "Ceftazidime", "Ceftriaxone", "Cefuroxime", "Celecoxib", "Cephalexin", "Cetirizine",
-    "Chlorambucil", "Chloramphenicol", "Chlordiazepoxide", "Chloroquine", "Chlorpheniramine",
-    "Chlorpromazine", "Chlorthalidone", "Cholecalciferol", "Cholestyramine", "Ciclesonide",
-    "Ciclopirox", "Cilostazol", "Cimetidine", "Cinacalcet", "Ciprofloxacin", "Cisplatin",
-    "Citalopram", "Clarithromycin", "Clemastine", "Clindamycin", "Clobetasol", "Clofazimine",
-    "Clomiphene", "Clomipramine", "Clonazepam", "Clonidine", "Clopidogrel", "Clotrimazole",
-    "Clozapine", "Codeine", "Colchicine", "Colesevelam", "Crizotinib", "Cromolyn",
-    "Cyclobenzaprine", "Cyclophosphamide", "Cycloserine", "Cyclosporine", "Cyproheptadine",
-    # D
-    "Dabigatran", "Dacarbazine", "Daclatasvir", "Dactinomycin", "Dapagliflozin", "Dapsone",
-    "Darifenacin", "Darunavir", "Dasatinib", "Daunorubicin", "Deferasirox", "Delamanid",
-    "Desipramine", "Desloratadine", "Desmopressin", "Desonide", "Desvenlafaxine",
-    "Dexamethasone", "Dexlansoprazole", "Dexmedetomidine", "Dextromethorphan", "Diazepam",
-    "Diclofenac", "Dicyclomine", "Didanosine", "Digoxin", "Diltiazem", "Dimenhydrinate",
-    "Dimethyl fumarate", "Diphenhydramine", "Dipyridamole", "Disopyramide", "Disulfiram",
-    "Dobutamine", "Docetaxel", "Docusate", "Dolutegravir", "Domperidone", "Donepezil",
-    "Dopamine", "Dorzolamide", "Doxazosin", "Doxepin", "Doxorubicin", "Doxycycline",
-    "Dronedarone", "Droperidol", "Duloxetine", "Dutasteride",
-    # E
-    "Econazole", "Edoxaban", "Efavirenz", "Eletriptan", "Empagliflozin", "Emtricitabine",
-    "Enalapril", "Enoxaparin", "Entacapone", "Entecavir", "Enzalutamide", "Ephedrine",
-    "Epinephrine", "Eplerenone", "Eprosartan", "Ergotamine", "Erlotinib", "Ertapenem",
-    "Erythromycin", "Escitalopram", "Esomeprazole", "Estradiol", "Ethambutol", "Ethosuximide",
-    "Etodolac", "Etoposide", "Etoricoxib", "Etravirine", "Everolimus", "Exemestane", "Ezetimibe",
-    # F
-    "Famciclovir", "Famotidine", "Febuxostat", "Felodipine", "Fenofibrate", "Fentanyl",
-    "Fexofenadine", "Finasteride", "Fingolimod", "Flecainide", "Fluconazole", "Fludrocortisone",
-    "Flumazenil", "Fluocinolone", "Fluorouracil", "Fluoxetine", "Fluphenazine", "Flurbiprofen",
-    "Flutamide", "Fluticasone", "Fluvastatin", "Fluvoxamine", "Folic acid", "Fondaparinux",
-    "Formoterol", "Fosfomycin", "Fosinopril", "Furosemide",
-    # G
-    "Gabapentin", "Galantamine", "Ganciclovir", "Gefitinib", "Gemcitabine", "Gemfibrozil",
-    "Gentamicin", "Glimepiride", "Glipizide", "Glucagon", "Glyburide", "Glycopyrrolate",
-    "Granisetron", "Griseofulvin", "Guaifenesin", "Guanfacine",
-    # H
-    "Haloperidol", "Heparin", "Hydralazine", "Hydrochlorothiazide", "Hydrocodone",
-    "Hydrocortisone", "Hydromorphone", "Hydroxychloroquine", "Hydroxyzine", "Hyoscyamine",
-    # I
-    "Ibandronate", "Ibrutinib", "Ibuprofen", "Icatibant", "Idarubicin", "Ifosfamide",
-    "Imatinib", "Imipenem", "Imipramine", "Indapamide", "Indomethacin", "Ipratropium",
-    "Irbesartan", "Irinotecan", "Isocarboxazid", "Isoniazid", "Isoproterenol",
-    "Isosorbide dinitrate", "Isosorbide mononitrate", "Isotretinoin", "Isradipine",
-    "Itraconazole", "Ivabradine", "Ivermectin",
-    # K - L
-    "Ketoconazole", "Ketoprofen", "Ketorolac", "Labetalol", "Lacosamide", "Lactulose",
-    "Lamivudine", "Lamotrigine", "Lansoprazole", "Lapatinib", "Latanoprost", "Leflunomide",
-    "Lenalidomide", "Letrozole", "Leucovorin", "Levetiracetam", "Levocetirizine", "Levodopa",
-    "Levofloxacin", "Levonorgestrel", "Levothyroxine", "Lidocaine", "Linagliptin", "Linezolid",
-    "Liothyronine", "Lisinopril", "Lithium", "Loperamide", "Lopinavir", "Loratadine",
-    "Lorazepam", "Losartan", "Lovastatin", "Lurasidone",
-    # M
-    "Macitentan", "Mafenide", "Magnesium sulfate", "Mannitol", "Maraviroc", "Mebendazole",
-    "Meclizine", "Medroxyprogesterone", "Mefenamic acid", "Mefloquine", "Megestrol",
-    "Meloxicam", "Memantine", "Meperidine", "Mercaptopurine", "Meropenem", "Mesalamine",
-    "Metamizole", "Metformin", "Methadone", "Methimazole", "Methocarbamol", "Methotrexate",
-    "Methyldopa", "Methylphenidate", "Methylprednisolone", "Metoclopramide", "Metolazone",
-    "Metoprolol", "Metronidazole", "Mexiletine", "Micafungin", "Miconazole", "Midazolam",
-    "Midodrine", "Mifepristone", "Miglitol", "Milrinone", "Minocycline", "Minoxidil",
-    "Mirtazapine", "Misoprostol", "Mitomycin", "Mitoxantrone", "Modafinil", "Moexipril",
-    "Mometasone", "Montelukast", "Morphine", "Moxifloxacin", "Mupirocin", "Mycophenolate",
-    # N - O
-    "Nabumetone", "Nadolol", "Nafcillin", "Naloxone", "Naltrexone", "Naproxen", "Naratriptan",
-    "Nateglinide", "Nebivolol", "Nefazodone", "Nelfinavir", "Neomycin", "Neostigmine",
-    "Nevirapine", "Niacin", "Nicardipine", "Nicotine", "Nifedipine", "Nilotinib", "Nimodipine",
-    "Nisoldipine", "Nitrofurantoin", "Nitroglycerin", "Nitroprusside", "Nizatidine",
-    "Norepinephrine", "Norfloxacin", "Nortriptyline", "Nystatin", "Octreotide", "Ofloxacin",
-    "Olanzapine", "Olmesartan", "Olopatadine", "Olsalazine", "Omeprazole", "Ondansetron",
-    "Orlistat", "Oseltamivir", "Oxaliplatin", "Oxaprozin", "Oxazepam", "Oxcarbazepine",
-    "Oxybutynin", "Oxycodone", "Oxymetazoline",
-    # P (Paracetamol, Pantoprazole, Paclitaxel, Papaverine, etc.)
-    "Paclitaxel", "Palbociclib", "Paliperidone", "Palonosetron", "Pamidronate", "Panadol",
-    "Pancrelipase", "Panobinostat", "Pantoprazole", "Papaverine", "Paracetamol", "Paricalcitol",
-    "Paroxetine", "Pazopanib", "Pemetrexed", "Penicillamine", "Penicillin G", "Penicillin V",
-    "Pentamidine", "Pentazocine", "Pentobarbital", "Pentoxifylline", "Perindopril",
-    "Permethrin", "Perphenazine", "Phenazopyridine", "Phenelzine", "Phenobarbital",
-    "Phenoxybenzamine", "Phentermine", "Phentolamine", "Phenylephrine", "Phenytoin",
-    "Physostigmine", "Pilocarpine", "Pimecrolimus", "Pimozide", "Pindolol", "Pioglitazone",
-    "Piperacillin", "Piracetam", "Piroxicam", "Pitavastatin", "Posaconazole", "Pramipexole",
-    "Prasugrel", "Pravastatin", "Praziquantel", "Prazosin", "Prednisolone", "Prednisone",
-    "Pregabalin", "Primaquine", "Primidone", "Probenecid", "Procainamide", "Prochlorperazine",
-    "Progesterone", "Promethazine", "Propafenone", "Propranolol", "Propylthiouracil",
-    "Protamine", "Pseudoephedrine", "Pyrazinamide", "Pyridostigmine", "Pyridoxine", "Pyrimethamine",
-    # Q - R
-    "Quetiapine", "Quinapril", "Quinidine", "Quinine", "Rabeprazole", "Raloxifene",
-    "Raltegravir", "Ramipril", "Ranitidine", "Ranolazine", "Rasagiline", "Regorafenib",
-    "Repaglinide", "Reserpine", "Ribavirin", "Rifabutin", "Rifampin", "Rifaximin",
-    "Riluzole", "Risedronate", "Risperidone", "Ritonavir", "Rivaroxaban", "Rivastigmine",
-    "Rizatriptan", "Ropinirole", "Rosiglitazone", "Rosuvastatin",
-    # S - T
-    "Sacubitril", "Salbutamol", "Salicylic acid", "Salmeterol", "Saquinavir", "Saxagliptin",
-    "Scopolamine", "Selegiline", "Sertraline", "Sevelamer", "Sildenafil", "Silodosin",
-    "Simvastatin", "Sirolimus", "Sitagliptin", "Sodium nitroprusside", "Sofosbuvir",
-    "Solifenacin", "Sorafenib", "Sotalol", "Spironolactone", "Sucralfate", "Sulfadiazine",
-    "Sulfamethoxazole", "Sulfasalazine", "Sulindac", "Sumatriptan", "Sunitinib", "Tacrolimus",
-    "Tadalafil", "Tamoxifen", "Tamsulosin", "Telmisartan", "Temazepam", "Temozolomide",
-    "Tenofovir", "Terazosin", "Terbinafine", "Terbutaline", "Testosterone", "Tetracycline",
-    "Theophylline", "Thiamine", "Thioridazine", "Tiagabine", "Ticagrelor", "Ticlopidine",
-    "Tigecycline", "Timolol", "Tinidazole", "Tiotropium", "Tizanidine", "Tobramycin",
-    "Tolbutamide", "Tolterodine", "Topiramate", "Topotecan", "Torsemide", "Tramadol",
-    "Trandolapril", "Tranexamic acid", "Tranylcypromine", "Trazodone", "Tretinoin",
-    "Triamcinolone", "Triamterene", "Triazolam", "Trimethoprim", "Tropicamide",
-    # V - Z
-    "Valacyclovir", "Valganciclovir", "Valproic acid", "Valsartan", "Vancomycin", "Vardenafil",
-    "Varenicline", "Venlafaxine", "Verapamil", "Vigabatrin", "Vildagliptin", "Vinblastine",
-    "Vincristine", "Voriconazole", "Warfarin", "Zafirlukast", "Zaleplon", "Zidovudine",
-    "Zileuton", "Ziprasidone", "Zoledronic acid", "Zolmitriptan", "Zolpidem", "Zonisamide"
+    "Acyclovir", "Adapalene", "Adenosine", "Albendazole", "Albuterol", "Alendronate", "Alfuzosin",
+    "Allopurinol", "Alprazolam", "Amantadine", "Ambrisentan", "Amikacin", "Amiloride", "Amiodarone",
+    "Amitriptyline", "Amlodipine", "Amoxicillin", "Ampicillin", "Anastrozole", "Apixaban",
+    "Aripiprazole", "Ascorbic acid", "Aspirin", "Atenolol", "Atomoxetine", "Atorvastatin", "Atropine",
+    "Azathioprine", "Azithromycin", "Baclofen", "Benazepril", "Benzocaine", "Betahistine",
+    "Betamethasone", "Betaxolol", "Bisacodyl", "Bisoprolol", "Bosentan", "Brimonidine",
+    "Bromocriptine", "Budesonide", "Bumetanide", "Bupivacaine", "Buprenorphine", "Bupropion",
+    "Buspirone", "Caffeine", "Calcitriol", "Candesartan", "Capecitabine", "Captopril",
+    "Carbamazepine", "Carbidopa", "Carbimazole", "Carboplatin", "Carvedilol", "Cefaclor",
+    "Cefadroxil", "Cefazolin", "Cefdinir", "Cefepime", "Cefixime", "Cefotaxime", "Ceftazidime",
+    "Ceftriaxone", "Cefuroxime", "Celecoxib", "Cephalexin", "Cetirizine", "Chloramphenicol",
+    "Chlordiazepoxide", "Chloroquine", "Chlorpheniramine", "Chlorpromazine", "Chlorthalidone",
+    "Cimetidine", "Ciprofloxacin", "Cisplatin", "Citalopram", "Clarithromycin", "Clindamycin",
+    "Clobetasol", "Clomiphene", "Clonazepam", "Clonidine", "Clopidogrel", "Clotrimazole",
+    "Clozapine", "Codeine", "Colchicine", "Cyclobenzaprine", "Cyclophosphamide", "Cyclosporine",
+    "Dabigatran", "Dapagliflozin", "Dapsone", "Dexamethasone", "Dextromethorphan", "Diazepam",
+    "Diclofenac", "Dicyclomine", "Digoxin", "Diltiazem", "Diphenhydramine", "Dipyridamole",
+    "Dobutamine", "Domperidone", "Donepezil", "Dopamine", "Dorzolamide", "Doxazosin",
+    "Doxepin", "Doxorubicin", "Doxycycline", "Duloxetine", "Empagliflozin", "Enalapril",
+    "Epinephrine", "Eplerenone", "Eprosartan", "Erythromycin", "Escitalopram", "Esomeprazole",
+    "Estradiol", "Ethambutol", "Etoricoxib", "Ezetimibe", "Famotidine", "Febuxostat",
+    "Felodipine", "Fenofibrate", "Fentanyl", "Fexofenadine", "Finasteride", "Flecainide",
+    "Fluconazole", "Fluoxetine", "Fluticasone", "Fluvastatin", "Folic acid", "Fosinopril",
+    "Furosemide", "Gabapentin", "Galantamine", "Gemfibrozil", "Gentamicin", "Glimepiride",
+    "Glipizide", "Glyburide", "Haloperidol", "Heparin", "Hydralazine", "Hydrochlorothiazide",
+    "Hydrocortisone", "Hydroxychloroquine", "Hydroxyzine", "Ibuprofen", "Imatinib", "Indapamide",
+    "Indomethacin", "Irbesartan", "Isoniazid", "Isosorbide dinitrate", "Isosorbide mononitrate",
+    "Isotretinoin", "Isradipine", "Itraconazole", "Ivabradine", "Ivermectin", "Ketoconazole",
+    "Ketoprofen", "Ketorolac", "Labetalol", "Lactulose", "Lamivudine", "Lamotrigine",
+    "Lansoprazole", "Latanoprost", "Letrozole", "Levetiracetam", "Levocetirizine", "Levodopa",
+    "Levofloxacin", "Levothyroxine", "Lidocaine", "Linagliptin", "Linezolid", "Lisinopril",
+    "Lithium", "Loperamide", "Loratadine", "Lorazepam", "Losartan", "Lovastatin", "Macitentan",
+    "Mannitol", "Mebendazole", "Meclizine", "Mefenamic acid", "Meloxicam", "Memantine",
+    "Metamizole", "Metformin", "Methadone", "Methimazole", "Methotrexate", "Methyldopa",
+    "Methylphenidate", "Methylprednisolone", "Metoclopramide", "Metolazone", "Metoprolol",
+    "Metronidazole", "Miconazole", "Midazolam", "Minoxidil", "Mirtazapine", "Misoprostol",
+    "Moexipril", "Montelukast", "Morphine", "Moxifloxacin", "Nabumetone", "Nadolol", "Naloxone",
+    "Naltrexone", "Naproxen", "Nebivolol", "Neomycin", "Niacin", "Nicardipine", "Nicotine",
+    "Nifedipine", "Nimodipine", "Nisoldipine", "Nitrofurantoin", "Nitroglycerin", "Nitroprusside",
+    "Norepinephrine", "Norfloxacin", "Nortriptyline", "Nystatin", "Ofloxacin", "Olanzapine",
+    "Olmesartan", "Omeprazole", "Ondansetron", "Orlistat", "Oseltamivir", "Oxybutynin",
+    "Oxycodone", "Oxymetazoline", "Paclitaxel", "Palbociclib", "Paliperidone", "Panadol",
+    "Pantoprazole", "Papaverine", "Paracetamol", "Paroxetine", "Penicillin G", "Penicillin V",
+    "Pentoxifylline", "Perindopril", "Phenobarbital", "Phenylephrine", "Phenytoin", "Pilocarpine",
+    "Pindolol", "Pioglitazone", "Piroxicam", "Pitavastatin", "Pravastatin", "Prazosin",
+    "Prednisolone", "Prednisone", "Pregabalin", "Primidone", "Probenecid", "Procainamide",
+    "Progesterone", "Promethazine", "Propafenone", "Propranolol", "Pseudoephedrine",
+    "Quetiapine", "Quinapril", "Quinidine", "Quinine", "Rabeprazole", "Ramipril", "Ranitidine",
+    "Ranolazine", "Reserpine", "Ribavirin", "Rifampin", "Risperidone", "Rivaroxaban",
+    "Rosiglitazone", "Rosuvastatin", "Sacubitril", "Salbutamol", "Salicylic acid", "Salmeterol",
+    "Sertraline", "Sildenafil", "Simvastatin", "Sitagliptin", "Sodium nitroprusside", "Sotalol",
+    "Spironolactone", "Sucralfate", "Sulfamethoxazole", "Sulfasalazine", "Sumatriptan",
+    "Tacrolimus", "Tadalafil", "Tamoxifen", "Tamsulosin", "Telmisartan", "Terazosin",
+    "Terbinafine", "Testosterone", "Tetracycline", "Theophylline", "Thiamine", "Timolol",
+    "Tizanidine", "Topiramate", "Torsemide", "Tramadol", "Trandolapril", "Tranexamic acid",
+    "Trazodone", "Tretinoin", "Triamcinolone", "Triamterene", "Trimethoprim", "Valacyclovir",
+    "Valproic acid", "Valsartan", "Vancomycin", "Venlafaxine", "Verapamil", "Warfarin", "Zolpidem"
 ])))
 
 # ==========================================
@@ -189,11 +120,11 @@ selected_menu = st.radio(
 st.divider()
 
 # ==========================================
-# MODULE 1: COMPOUND SEARCH (SINGLE GOOGLE-STYLE DROPDOWN BOX)
+# MODULE 1: COMPOUND SEARCH (INSTANT DROPDOWN INSIDE INPUT BOX)
 # ==========================================
 if selected_menu == "🔍 Compound Search":
     st.subheader("🔍 Compound Search & SMILES Extractor")
-    st.caption("Click the box below and type letters (e.g., 'pa', 'cap', 'los') — live suggestions will appear automatically. Select one and click Search.")
+    st.caption("Click inside the search box and start typing (e.g., 'pa', 'cap', 'los') — dropdown suggestions will appear right inside the box as you type.")
 
     if "history_compounds" not in st.session_state:
         st.session_state.history_compounds = []
@@ -201,26 +132,25 @@ if selected_menu == "🔍 Compound Search":
     col_box, col_btn = st.columns([4.2, 1])
 
     with col_box:
-        # Check if current Streamlit version supports typing custom new names too
         sb_params = inspect.signature(st.selectbox).parameters
         if "accept_new_options" in sb_params:
             selected_med = st.selectbox(
-                "🔎 Search Medicine / Compound:",
+                "🔎 Medicine Name:",
                 options=MEDICINE_LIST,
                 index=None,
-                placeholder="Type letters (e.g., pa, cap, los) to see live suggestions...",
+                placeholder="Start typing medicine name (e.g., pa, cap, los)...",
                 accept_new_options=True,
                 label_visibility="collapsed",
-                key="single_google_dropdown"
+                key="instant_dropdown_box"
             )
         else:
             selected_med = st.selectbox(
-                "🔎 Search Medicine / Compound:",
+                "🔎 Medicine Name:",
                 options=MEDICINE_LIST,
                 index=None,
-                placeholder="Type letters (e.g., pa, cap, los) to see live suggestions...",
+                placeholder="Start typing medicine name (e.g., pa, cap, los)...",
                 label_visibility="collapsed",
-                key="single_google_dropdown"
+                key="instant_dropdown_box"
             )
 
     with col_btn:
@@ -228,10 +158,9 @@ if selected_menu == "🔍 Compound Search":
 
     if search_clicked:
         if not selected_med or not str(selected_med).strip():
-            st.warning("Please type and select a medicine from the dropdown first.")
+            st.warning("Please type and pick a medicine from the dropdown list first.")
         else:
             q = str(selected_med).strip()
-            # Map common brand alias like Panadol -> Paracetamol if needed
             lookup_name = "Paracetamol" if q.lower() == "panadol" else q
 
             with st.spinner(f"Fetching SMILES & chemical data for '{q}'..."):
@@ -352,7 +281,7 @@ elif selected_menu == "🧬 AutoDock Vina":
             st.warning("Please upload both Receptor and Ligand files to proceed.")
 
 # ==========================================
-# MODULE 3: SWISSADME (EXACT MODELS & UI)
+# MODULE 3: SWISSADME
 # ==========================================
 elif selected_menu == "💊 SwissADME":
     st.subheader("💊 SwissADME — Pharmacokinetics, Drug-Likeness & Medicinal Chemistry")
@@ -524,7 +453,7 @@ elif selected_menu == "💊 SwissADME":
 elif selected_menu == "📖 User Guide":
     st.subheader("📖 How to Use This Platform")
     st.markdown("""
-    - **🔍 Compound Search:** Click the single dropdown search bar, start typing letters (like `pa` or `cap`), click a suggested medicine to fill the box, and hit **Search** to extract its SMILES and chemical details.
+    - **🔍 Compound Search:** Click the search box and type letters (`pa`, `cap`, `los`) — live dropdown suggestions appear instantly inside the box without pressing Enter. Select one and click **Search**.
     - **🧬 AutoDock Vina:** Upload your `.pdbqt` receptor and ligand files, set the Grid Box coordinates (`Center` & `Size`), and click **Start Docking** to download your docked poses.
     - **💊 SwissADME:** Enter SMILES strings (one per line) or load them from Compound Search, then click **Run!** to get 2D structures, Lipinski/Ghose/Veber/Egan/Muegge drug-likeness rules, PAINS/Brenk alerts, and the BOILED-Egg plot.
     """)
