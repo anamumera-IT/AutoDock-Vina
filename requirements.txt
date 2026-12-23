@@ -7,3 +7,6 @@ rdkit
 matplotlib
 
 pubchempy
+
+requests
+streamlit-searchbox
