@@ -3,14 +3,14 @@ import pandas as pd
 import numpy as np
 import pubchempy as pcp
 from rdkit import Chem
-from rdkit.Chem import Descriptors, AllChem, Draw
+from rdkit.Chem import Descriptors, AllChem, Draw, rdFingerprintGenerator
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 
 # ==========================================
 # 1. PAGE CONFIGURATION & CATEGORIES
 # ==========================================
 st.set_page_config(
-    page_title="ProTox-3.0 Clone | Toxicity Predictor",
+    page_title="ProTox-3.0 | Toxicity Prediction Platform",
     page_icon="🧪",
     layout="wide"
 )
@@ -82,27 +82,36 @@ ALL_ENDPOINTS = [ep for eps in TOXICITY_CATEGORIES.values() for ep in eps]
 # ==========================================
 @st.cache_data(show_spinner=False)
 def search_pubchem_medicine(name: str):
-    """PubChem se kisi bhi dawai ka SMILES nikalta hai."""
+    """Retrieve canonical SMILES and CID from PubChem by compound/drug name."""
     try:
-        compounds = pcp.get_compounds(name.strip(), 'name')
+        compounds = pcp.get_compounds(name.strip(), "name")
         if compounds:
-            return compounds[0].canonical_smiles, compounds[0].cid
+            comp = compounds[0]
+            smiles = (
+                getattr(comp, "canonical_smiles", None)
+                or getattr(comp, "connectivity_smiles", None)
+                or getattr(comp, "isomeric_smiles", None)
+            )
+            return smiles, getattr(comp, "cid", "N/A")
     except Exception:
         pass
     return None, None
 
 def validate_smiles(smiles: str):
-    """Check karta hai ke SMILES valid hai ya nahi."""
+    """Validate SMILES string and return an RDKit Mol object."""
     if not smiles or not smiles.strip():
         return None
-    return Chem.MolFromSmiles(smiles.strip())
+    try:
+        return Chem.MolFromSmiles(smiles.strip())
+    except Exception:
+        return None
 
 def get_molecule_image(mol, size=(350, 350)):
-    """Molecule ka 2D structure image banata hai."""
+    """Generate a 2D molecular structure image."""
     return Draw.MolToImage(mol, size=size)
 
 def calculate_properties(mol):
-    """Physicochemical aur Lipinski Rule of 5 properties nikalta hai."""
+    """Compute physicochemical and Lipinski Rule of 5 properties."""
     mw = round(Descriptors.MolWt(mol), 2)
     logp = round(Descriptors.MolLogP(mol), 2)
     hbd = Descriptors.NumHDonors(mol)
@@ -125,9 +134,14 @@ def calculate_properties(mol):
     }
 
 def get_morgan_fingerprint(mol, radius=2, n_bits=1024):
-    """ML model ke liye 1024-bit molecular fingerprint banata hai."""
-    fp = AllChem.GetMorganFingerprintAsBitVect(mol, radius, nBits=n_bits)
-    return np.array(fp).reshape(1, -1)
+    """Generate a 1024-bit Morgan fingerprint safely across RDKit versions."""
+    try:
+        gen = rdFingerprintGenerator.GetMorganGenerator(radius=radius, fpSize=n_bits)
+        fp = gen.GetFingerprintAsNumPy(mol)
+        return np.array(fp).reshape(1, -1)
+    except Exception:
+        fp = AllChem.GetMorganFingerprintAsBitVect(mol, radius, nBits=n_bits)
+        return np.array(fp).reshape(1, -1)
 
 # ==========================================
 # 3. MACHINE LEARNING TOXICITY ENGINE
@@ -212,21 +226,21 @@ def clear_all_checks():
     for ep in ALL_ENDPOINTS:
         st.session_state[f"chk_{ep}"] = False
 
-st.title("🧪 ProTox-3.0 Style Toxicity Prediction Platform")
-st.markdown("In-silico molecular toxicity, $LD_{50}$ estimation, physicochemical profiling, aur organ/pathway toxicity analysis.")
+st.title("🧪 ProTox-3.0 Toxicity Prediction Platform")
+st.markdown("In-silico molecular toxicity, $LD_{50}$ estimation, physicochemical profiling, and organ/pathway toxicity analysis.")
 
 # --- SIDEBAR: LIVE MEDICINE SEARCH & EXAMPLES ---
-st.sidebar.header("🔍 Live Medicine Search")
-med_query = st.sidebar.text_input("Dawai ka naam likhein (e.g., Metformin, Ibuprofen):")
+st.sidebar.header("🔍 PubChem Medicine Search")
+med_query = st.sidebar.text_input("Enter drug or compound name (e.g., Metformin, Ibuprofen):")
 if st.sidebar.button("Search Medicine SMILES", use_container_width=True):
     if med_query.strip():
-        with st.sidebar.status("PubChem par search ho raha hai..."):
+        with st.sidebar.status("Searching PubChem database..."):
             found_smiles, cid = search_pubchem_medicine(med_query)
         if found_smiles:
             st.session_state.smiles_value = found_smiles
-            st.sidebar.success(f"✅ Mil gaya! (PubChem CID: {cid})")
+            st.sidebar.success(f"Found! (PubChem CID: {cid})")
         else:
-            st.sidebar.error("❌ Is naam se SMILES nahi mila.")
+            st.sidebar.error("No matching SMILES found for this name.")
 
 st.sidebar.divider()
 st.sidebar.header("Quick Example Molecules")
@@ -237,12 +251,12 @@ examples = {
     "Paracetamol": "CC(=O)NC1=CC=C(O)C=C1",
     "Nicotine": "CN1CCCC1C2=CN=CC=C2"
 }
-selected_example = st.sidebar.selectbox("Example select karein:", list(examples.keys()))
+selected_example = st.sidebar.selectbox("Select an example molecule:", list(examples.keys()))
 if selected_example != "Custom Input":
     st.session_state.smiles_value = examples[selected_example]
 
 # --- MAIN SCREEN: SMILES INPUT ---
-smiles_input = st.text_input("Canonical SMILES enter karein:", value=st.session_state.smiles_value)
+smiles_input = st.text_input("Enter Canonical SMILES:", value=st.session_state.smiles_value)
 st.session_state.smiles_value = smiles_input
 
 # --- MAIN SCREEN: ALL 6 CATEGORIES CHECKBOXES ---
@@ -278,9 +292,9 @@ if st.button("🚀 Start Tox-Prediction", type="primary"):
     mol = validate_smiles(smiles_input)
 
     if mol is None:
-        st.error("❌ Invalid SMILES string! Meharbani karke sahi chemical structure enter karein.")
+        st.error("❌ Invalid SMILES string! Please enter a valid chemical structure.")
     elif not selected_endpoints:
-        st.warning("⚠️ Kam az kam 1 toxicity checkpoint select karein.")
+        st.warning("⚠️ Please select at least one toxicity endpoint.")
     else:
         props = calculate_properties(mol)
         fp = get_morgan_fingerprint(mol)
@@ -327,8 +341,14 @@ if st.button("🚀 Start Tox-Prediction", type="primary"):
             color = '#ffcccc' if 'Active' in str(val) else '#ccffcc'
             return f'background-color: {color}; color: black;'
 
+        styler = df_results.style
+        if hasattr(styler, "map"):
+            styled_df = styler.map(highlight_toxic, subset=['Prediction'])
+        else:
+            styled_df = styler.applymap(highlight_toxic, subset=['Prediction'])
+
         st.dataframe(
-            df_results.style.map(highlight_toxic, subset=['Prediction']),
+            styled_df,
             use_container_width=True,
             hide_index=True
         )
