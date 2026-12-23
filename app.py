@@ -25,17 +25,20 @@ st.set_page_config(
 def fetch_compound_suggestions(searchterm: str) -> list[str]:
     if not searchterm or len(searchterm.strip()) < 1:
         return []
+    q = searchterm.strip()
     try:
         host = "pubchem.ncbi.nlm.nih.gov"
-        encoded = urllib.parse.quote(searchterm.strip())
+        encoded = urllib.parse.quote(q)
         api_url = f"https://{host}/rest/autocomplete/compound/{encoded}/json?limit=5"
         resp = requests.get(api_url, timeout=5)
         if resp.status_code == 200:
             data = resp.json()
-            return data.get("dictionary_terms", {}).get("compound", [])[:5]
+            terms = data.get("dictionary_terms", {}).get("compound", [])
+            if terms:
+                return terms[:5]
     except Exception:
         pass
-    return []
+    return [q]
 
 # ==========================================
 # TOP HEADER & NAVIGATION MENU BAR
@@ -76,108 +79,98 @@ selected_menu = st.radio(
 st.divider()
 
 # ==========================================
-# MODULE 1: COMPOUND SEARCH & SMILES EXTRACTOR
+# MODULE 1: COMPOUND SEARCH & SMILES EXTRACTOR (SINGLE BOX)
 # ==========================================
 if selected_menu == "🔍 Compound Search":
     st.subheader("🔍 Compound Search & SMILES Extractor")
-    st.caption("Start typing a medicine name below to get 5 live suggestions after every letter, then select to add it to your list.")
+    st.caption("Type any medicine letters below to get 5 live suggestions — click a suggestion to extract its SMILES and data automatically.")
 
-    if "selected_compounds_text" not in st.session_state:
-        st.session_state.selected_compounds_text = "Captopril\nLisinopril\nLosartan\n1983"
+    if "selected_med_list" not in st.session_state:
+        st.session_state.selected_med_list = []
 
-    # Live Autocomplete Search Box
+    # Single Unified Search Bar with 5 Live Suggestions
     picked_med = st_searchbox(
         fetch_compound_suggestions,
-        placeholder="Type medicine letters (e.g., pa, cap, los) to see 5 suggestions...",
-        label="⚡ Quick Medicine Autocomplete (Select to Add)",
+        placeholder="Type medicine name (e.g., pa, cap, los, asp) to see 5 suggestions...",
+        label="🔎 Search & Select Medicine:",
         clear_on_submit=True,
         debounce=150,
-        key="live_med_searchbox"
+        key="single_med_searchbox"
     )
 
     if picked_med:
-        current_lines = [line.strip() for line in st.session_state.selected_compounds_text.split("\n") if line.strip()]
-        if picked_med not in current_lines:
-            current_lines.append(picked_med)
-            st.session_state.selected_compounds_text = "\n".join(current_lines)
+        if picked_med not in st.session_state.selected_med_list:
+            st.session_state.selected_med_list.append(picked_med)
         st.rerun()
 
-    compound_query = st.text_area(
-        "Selected Compound Names or CIDs (one per line):",
-        key="selected_compounds_text",
-        height=130
-    )
+    # Show selected medicines as removable tags / summary + Clear button
+    if st.session_state.selected_med_list:
+        col_info, col_clear = st.columns([4, 1])
+        with col_info:
+            st.markdown("**Selected Medicines:** " + ", ".join([f"`{m}`" for m in st.session_state.selected_med_list]))
+        with col_clear:
+            if st.button("🧹 Clear All"):
+                st.session_state.selected_med_list = []
+                st.session_state.pop("compound_df", None)
+                st.rerun()
 
-    btn_c1, btn_c2, _ = st.columns([1.2, 0.9, 3])
-    with btn_c1:
-        search_clicked = st.button("🔎 Search Compounds", type="primary")
-    with btn_c2:
-        if st.button("🧹 Clear List"):
-            st.session_state.selected_compounds_text = ""
-            st.rerun()
+        # Automatically fetch details for all selected medicines
+        search_results = []
+        smiles_lines_for_adme = []
 
-    if search_clicked:
-        queries = [q.strip() for q in compound_query.strip().split("\n") if q.strip()]
-        if not queries:
-            st.warning("Please select or enter at least one compound name or CID.")
-        else:
-            search_results = []
-            smiles_lines_for_adme = []
+        with st.spinner("Fetching compound details..."):
+            for q in st.session_state.selected_med_list:
+                try:
+                    if q.isdigit():
+                        compounds = [pcp.Compound.from_cid(int(q))]
+                    else:
+                        compounds = pcp.get_compounds(q, "name")
 
-            with st.spinner("Fetching compound data..."):
-                for q in queries:
-                    try:
-                        if q.isdigit():
-                            compounds = [pcp.Compound.from_cid(int(q))]
-                        else:
-                            compounds = pcp.get_compounds(q, "name")
+                    if compounds:
+                        comp = compounds[0]
+                        cid = comp.cid or "N/A"
+                        smi = comp.canonical_smiles or comp.isomeric_smiles or ""
+                        mf = comp.molecular_formula or "N/A"
+                        mw = comp.molecular_weight or "N/A"
+                        iupac = comp.iupac_name or "N/A"
 
-                        if compounds:
-                            comp = compounds[0]
-                            cid = comp.cid or "N/A"
-                            smi = comp.canonical_smiles or comp.isomeric_smiles or ""
-                            mf = comp.molecular_formula or "N/A"
-                            mw = comp.molecular_weight or "N/A"
-                            iupac = comp.iupac_name or "N/A"
+                        search_results.append({
+                            "Medicine / Query": q,
+                            "Compound CID": cid,
+                            "Molecular Formula": mf,
+                            "MW (g/mol)": mw,
+                            "Canonical SMILES": smi,
+                            "IUPAC Name": iupac
+                        })
+                        if smi:
+                            clean_label = q.replace(" ", "_")
+                            smiles_lines_for_adme.append(f"{smi} {clean_label}")
+                    else:
+                        st.warning(f"⚠️ No exact chemical record found for `{q}`.")
+                except Exception as e:
+                    st.error(f"⚠️ Error fetching `{q}`: {str(e)}")
 
-                            search_results.append({
-                                "Query": q,
-                                "Compound CID": cid,
-                                "Molecular Formula": mf,
-                                "MW (g/mol)": mw,
-                                "Canonical SMILES": smi,
-                                "IUPAC Name": iupac
-                            })
-                            if smi:
-                                clean_label = q.replace(" ", "_")
-                                smiles_lines_for_adme.append(f"{smi} {clean_label}")
-                        else:
-                            st.error(f"❌ Compound not found: `{q}`")
-                    except Exception as e:
-                        st.error(f"⚠️ Error fetching `{q}`: {str(e)}")
+        if search_results:
+            df_compounds = pd.DataFrame(search_results)
+            st.session_state["compound_df"] = df_compounds
+            st.session_state["extracted_smiles_batch"] = "\n".join(smiles_lines_for_adme)
 
-            if search_results:
-                st.session_state["compound_df"] = pd.DataFrame(search_results)
-                st.session_state["extracted_smiles_batch"] = "\n".join(smiles_lines_for_adme)
-                st.success(f"✅ Retrieved {len(search_results)} compound(s) successfully!")
+            st.markdown("#### 📋 Extracted Compound Results")
+            st.dataframe(df_compounds, use_container_width=True)
 
-    if "compound_df" in st.session_state and not st.session_state["compound_df"].empty:
-        st.markdown("#### 📋 Extracted Compound Results")
-        st.dataframe(st.session_state["compound_df"], use_container_width=True)
-
-        p_col1, p_col2 = st.columns([1.4, 1.4])
-        with p_col1:
-            if st.button("💊 Send SMILES to SwissADME Tab"):
-                st.session_state.smiles_box = st.session_state["extracted_smiles_batch"]
-                st.success("✅ SMILES loaded into SwissADME! Click on the '💊 SwissADME' tab at the top and press 'Run!'.")
-        with p_col2:
-            compound_csv = st.session_state["compound_df"].to_csv(index=False).encode("utf-8")
-            st.download_button(
-                label="📥 Download Compound Data (.csv)",
-                data=compound_csv,
-                file_name="extracted_compounds.csv",
-                mime="text/csv"
-            )
+            p_col1, p_col2, _ = st.columns([1.4, 1.4, 2])
+            with p_col1:
+                if st.button("💊 Send SMILES to SwissADME Tab", type="primary"):
+                    st.session_state.smiles_box = st.session_state["extracted_smiles_batch"]
+                    st.success("✅ SMILES loaded into SwissADME! Click on '💊 SwissADME' at the top and press 'Run!'.")
+            with p_col2:
+                compound_csv = df_compounds.to_csv(index=False).encode("utf-8")
+                st.download_button(
+                    label="📥 Download CSV",
+                    data=compound_csv,
+                    file_name="extracted_compounds.csv",
+                    mime="text/csv"
+                )
 
 # ==========================================
 # MODULE 2: AUTODOCK VINA
@@ -414,7 +407,7 @@ elif selected_menu == "💊 SwissADME":
 elif selected_menu == "📖 User Guide":
     st.subheader("📖 How to Use This Platform")
     st.markdown("""
-    - **🔍 Compound Search:** Type letters in the autocomplete search bar to pick from 5 live compound suggestions, or enter names/CIDs directly, then click **Search Compounds** and **Send SMILES to SwissADME Tab**.
+    - **🔍 Compound Search:** Type medicine letters in the single search bar, pick from the 5 live suggestions, and the table with Canonical SMILES will load automatically.
     - **🧬 AutoDock Vina:** Upload your `.pdbqt` receptor and ligand files, set the Grid Box coordinates (`Center` & `Size`), and click **Start Docking** to download your docked poses.
     - **💊 SwissADME:** Enter SMILES strings (one per line) or load them from Compound Search, then click **Run!** to get 2D structures, Lipinski/Ghose/Veber/Egan/Muegge drug-likeness rules, PAINS/Brenk alerts, and the BOILED-Egg plot.
     """)
