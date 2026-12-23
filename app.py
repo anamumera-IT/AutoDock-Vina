@@ -1,10 +1,13 @@
 import io
 import base64
+import urllib.parse
+import requests
 import pubchempy as pcp
 import pandas as pd
 import streamlit as st
 import matplotlib.pyplot as plt
 import matplotlib.patches as patches
+from streamlit_searchbox import st_searchbox
 from vina import Vina
 from rdkit import Chem
 from rdkit.Chem import Descriptors, Lipinski, Crippen, Draw, FilterCatalog
@@ -15,6 +18,24 @@ st.set_page_config(
     page_icon="🧬",
     layout="wide"
 )
+
+# ==========================================
+# HELPER: LIVE 5-SUGGESTION AUTOCOMPLETE
+# ==========================================
+def fetch_compound_suggestions(searchterm: str) -> list[str]:
+    if not searchterm or len(searchterm.strip()) < 1:
+        return []
+    try:
+        host = "pubchem.ncbi.nlm.nih.gov"
+        encoded = urllib.parse.quote(searchterm.strip())
+        api_url = f"https://{host}/rest/autocomplete/compound/{encoded}/json?limit=5"
+        resp = requests.get(api_url, timeout=5)
+        if resp.status_code == 200:
+            data = resp.json()
+            return data.get("dictionary_terms", {}).get("compound", [])[:5]
+    except Exception:
+        pass
+    return []
 
 # ==========================================
 # TOP HEADER & NAVIGATION MENU BAR
@@ -59,18 +80,46 @@ st.divider()
 # ==========================================
 if selected_menu == "🔍 Compound Search":
     st.subheader("🔍 Compound Search & SMILES Extractor")
-    st.caption("Search single or multiple compounds by Name or Compound ID (CID) to fetch SMILES and physicochemical metadata.")
+    st.caption("Start typing a medicine name below to get 5 live suggestions after every letter, then select to add it to your list.")
+
+    if "selected_compounds_text" not in st.session_state:
+        st.session_state.selected_compounds_text = "Captopril\nLisinopril\nLosartan\n1983"
+
+    # Live Autocomplete Search Box
+    picked_med = st_searchbox(
+        fetch_compound_suggestions,
+        placeholder="Type medicine letters (e.g., pa, cap, los) to see 5 suggestions...",
+        label="⚡ Quick Medicine Autocomplete (Select to Add)",
+        clear_on_submit=True,
+        debounce=150,
+        key="live_med_searchbox"
+    )
+
+    if picked_med:
+        current_lines = [line.strip() for line in st.session_state.selected_compounds_text.split("\n") if line.strip()]
+        if picked_med not in current_lines:
+            current_lines.append(picked_med)
+            st.session_state.selected_compounds_text = "\n".join(current_lines)
+        st.rerun()
 
     compound_query = st.text_area(
-        "Enter Compound Names or CIDs (one per line):",
-        value="Captopril\nLisinopril\nLosartan\n1983",
+        "Selected Compound Names or CIDs (one per line):",
+        key="selected_compounds_text",
         height=130
     )
 
-    if st.button("🔎 Search Compounds", type="primary"):
+    btn_c1, btn_c2, _ = st.columns([1.2, 0.9, 3])
+    with btn_c1:
+        search_clicked = st.button("🔎 Search Compounds", type="primary")
+    with btn_c2:
+        if st.button("🧹 Clear List"):
+            st.session_state.selected_compounds_text = ""
+            st.rerun()
+
+    if search_clicked:
         queries = [q.strip() for q in compound_query.strip().split("\n") if q.strip()]
         if not queries:
-            st.warning("Please enter at least one compound name or CID.")
+            st.warning("Please select or enter at least one compound name or CID.")
         else:
             search_results = []
             smiles_lines_for_adme = []
@@ -365,7 +414,7 @@ elif selected_menu == "💊 SwissADME":
 elif selected_menu == "📖 User Guide":
     st.subheader("📖 How to Use This Platform")
     st.markdown("""
-    - **🔍 Compound Search:** Enter compound names (e.g., `Captopril`, `Losartan`) or Compound IDs (e.g., `1983`) to extract Canonical SMILES, Molecular Formula, MW, and IUPAC names, then click **Send SMILES to SwissADME Tab**.
+    - **🔍 Compound Search:** Type letters in the autocomplete search bar to pick from 5 live compound suggestions, or enter names/CIDs directly, then click **Search Compounds** and **Send SMILES to SwissADME Tab**.
     - **🧬 AutoDock Vina:** Upload your `.pdbqt` receptor and ligand files, set the Grid Box coordinates (`Center` & `Size`), and click **Start Docking** to download your docked poses.
     - **💊 SwissADME:** Enter SMILES strings (one per line) or load them from Compound Search, then click **Run!** to get 2D structures, Lipinski/Ghose/Veber/Egan/Muegge drug-likeness rules, PAINS/Brenk alerts, and the BOILED-Egg plot.
     """)
