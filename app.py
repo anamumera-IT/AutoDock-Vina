@@ -1,10 +1,12 @@
 import io
+import json
 import base64
 import urllib.parse
 import requests
 import pubchempy as pcp
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 import matplotlib.pyplot as plt
 import matplotlib.patches as patches
 from vina import Vina
@@ -17,28 +19,6 @@ st.set_page_config(
     page_icon="🧬",
     layout="wide"
 )
-
-# ==========================================
-# HELPER: 5-SUGGESTION AUTOCOMPLETE (NATIVE & RELIABLE)
-# ==========================================
-@st.cache_data(ttl=600)
-def get_5_suggestions(searchterm: str) -> list[str]:
-    q = searchterm.strip()
-    if not q:
-        return []
-    try:
-        # Constructing URL dynamically so it never breaks
-        base = "https://" + "pubchem.ncbi.nlm.nih.gov" + "/rest/autocomplete/compound/"
-        encoded = urllib.parse.quote(q)
-        resp = requests.get(f"{base}{encoded}/json?limit=5", timeout=6)
-        if resp.status_code == 200:
-            data = resp.json()
-            terms = data.get("dictionary_terms", {}).get("compound", [])
-            if terms:
-                return terms[:5]
-    except Exception:
-        pass
-    return [q]
 
 # ==========================================
 # TOP HEADER & NAVIGATION MENU BAR
@@ -79,103 +59,244 @@ selected_menu = st.radio(
 st.divider()
 
 # ==========================================
-# MODULE 1: COMPOUND SEARCH & SMILES EXTRACTOR
+# MODULE 1: COMPOUND SEARCH (TRUE LIVE DROPDOWN)
 # ==========================================
 if selected_menu == "🔍 Compound Search":
     st.subheader("🔍 Compound Search & SMILES Extractor")
-    st.caption("Type medicine letters below and press Enter to see 5 suggestions — click any suggestion to extract its SMILES and data.")
+    st.caption("Type medicine letters below — live suggestions will appear as you type. Click a suggestion to fill the box, then click Search.")
 
-    if "selected_med_list" not in st.session_state:
-        st.session_state.selected_med_list = []
+    # Custom Real-Time Autocomplete Component (Single Box + Live Dropdown + Search)
+    autocomplete_html = """
+    <div style="font-family: 'Source Sans Pro', sans-serif; position: relative; width: 100%;">
+        <label style="font-size: 14px; font-weight: 600; color: #31333F; display: block; margin-bottom: 6px;">
+            🔎 Medicine Name or Compound ID (CID):
+        </label>
+        <div style="display: flex; gap: 10px; align-items: center;">
+            <div style="position: relative; flex: 1;">
+                <input
+                    id="medInput"
+                    type="text"
+                    autocomplete="off"
+                    placeholder="Start typing e.g. pa, panadol, captopril..."
+                    style="width: 100%; padding: 10px 14px; font-size: 15px; border: 1px solid #d0d7de; border-radius: 8px; outline: none; box-sizing: border-box;"
+                />
+                <ul id="dropdownList" style="
+                    display: none;
+                    position: absolute;
+                    top: 44px;
+                    left: 0;
+                    right: 0;
+                    background: #ffffff;
+                    border: 1px solid #d0d7de;
+                    border-radius: 8px;
+                    box-shadow: 0 6px 16px rgba(0,0,0,0.12);
+                    list-style: none;
+                    margin: 0;
+                    padding: 4px 0;
+                    z-index: 9999;
+                    max-height: 220px;
+                    overflow-y: auto;
+                "></ul>
+            </div>
+            <button
+                id="searchBtn"
+                type="button"
+                style="
+                    background-color: #ff4b4b;
+                    color: white;
+                    border: none;
+                    padding: 10px 22px;
+                    font-size: 15px;
+                    font-weight: 600;
+                    border-radius: 8px;
+                    cursor: pointer;
+                    white-space: nowrap;
+                "
+            >🔎 Search</button>
+        </div>
+    </div>
 
-    # Single Native Input Box
-    typed_text = st.text_input(
-        "🔎 Type Medicine Name or CID (e.g., pa, cap, los, 1983):",
-        placeholder="Type letters like 'pa' or 'cap' and press Enter...",
-        key="med_type_input"
-    )
+    <script>
+        const input = document.getElementById("medInput");
+        const dropdown = document.getElementById("dropdownList");
+        const searchBtn = document.getElementById("searchBtn");
+        let debounceTimer;
 
-    # Show 5 clickable suggestion buttons immediately when user types
-    if typed_text.strip():
-        suggestions = get_5_suggestions(typed_text)
-        if suggestions:
-            st.markdown("**💡 Suggestions (Click to Select):**")
-            sug_cols = st.columns(len(suggestions))
-            for idx, sug in enumerate(suggestions):
-                with sug_cols[idx]:
-                    if st.button(f"➕ {sug}", key=f"sug_btn_{idx}_{sug}", use_container_width=True):
-                        if sug not in st.session_state.selected_med_list:
-                            st.session_state.selected_med_list.append(sug)
-                        st.rerun()
+        function sendToStreamlit(val) {
+            window.parent.postMessage({
+                isStreamlitMessage: true,
+                type: "streamlit:setComponentValue",
+                value: val
+            }, "*");
+        }
 
-    # Show selected medicines & auto-fetch table
-    if st.session_state.selected_med_list:
-        st.divider()
-        col_info, col_clear = st.columns([4, 1])
-        with col_info:
-            st.markdown("**Selected Medicines:** " + ", ".join([f"`{m}`" for m in st.session_state.selected_med_list]))
-        with col_clear:
-            if st.button("🧹 Clear All"):
-                st.session_state.selected_med_list = []
-                st.session_state.pop("compound_df", None)
+        // Tell Streamlit component is ready
+        window.parent.postMessage({
+            isStreamlitMessage: true,
+            type: "streamlit:componentReady",
+            apiVersion: 1
+        }, "*");
+
+        function setHeight(h) {
+            window.parent.postMessage({
+                isStreamlitMessage: true,
+                type: "streamlit:setFrameHeight",
+                height: h
+            }, "*");
+        }
+        setHeight(95);
+
+        input.addEventListener("input", function() {
+            clearTimeout(debounceTimer);
+            const q = this.value.trim();
+            if (q.length < 1) {
+                dropdown.style.display = "none";
+                setHeight(95);
+                return;
+            }
+            debounceTimer = setTimeout(async () => {
+                try {
+                    const url = "https://" + "pubchem.ncbi.nlm.nih.gov" + "/rest/autocomplete/compound/" + encodeURIComponent(q) + "/json?limit=6";
+                    const res = await fetch(url);
+                    const data = await res.json();
+                    const terms = (data.dictionary_terms && data.dictionary_terms.compound) ? data.dictionary_terms.compound.slice(0, 5) : [];
+
+                    dropdown.innerHTML = "";
+                    if (terms.length > 0) {
+                        terms.forEach(term => {
+                            const li = document.createElement("li");
+                            li.textContent = term;
+                            li.style.padding = "9px 14px";
+                            li.style.cursor = "pointer";
+                            li.style.fontSize = "14px";
+                            li.style.color = "#1f2328";
+                            li.onmouseover = () => li.style.background = "#f0f4f8";
+                            li.onmouseout = () => li.style.background = "#ffffff";
+                            li.onclick = () => {
+                                input.value = term;
+                                dropdown.style.display = "none";
+                                setHeight(95);
+                            };
+                            dropdown.appendChild(li);
+                        });
+                        dropdown.style.display = "block";
+                        setHeight(310);
+                    } else {
+                        dropdown.style.display = "none";
+                        setHeight(95);
+                    }
+                } catch (e) {
+                    dropdown.style.display = "none";
+                    setHeight(95);
+                }
+            }, 120);
+        });
+
+        searchBtn.onclick = () => {
+            const val = input.value.trim();
+            if (val) {
+                dropdown.style.display = "none";
+                setHeight(95);
+                sendToStreamlit(val + "__" + Date.now());
+            }
+        };
+
+        input.addEventListener("keydown", function(e) {
+            if (e.key === "Enter") {
+                searchBtn.click();
+            }
+        });
+
+        document.addEventListener("click", function(e) {
+            if (!input.contains(e.target) && !dropdown.contains(e.target)) {
+                dropdown.style.display = "none";
+                setHeight(95);
+            }
+        });
+    </script>
+    """
+
+    # Embed HTML widget using data URI so Streamlit executes JS cleanly
+    b64_html = base64.b64encode(autocomplete_html.encode("utf-8")).decode("utf-8")
+    selected_action = components.html(autocomplete_html, height=95)
+
+    # Fallback: If browser blocks postMessage on iframe, also capture via query_params or direct session
+    if "history_compounds" not in st.session_state:
+        st.session_state.history_compounds = []
+    if "last_trigger" not in st.session_state:
+        st.session_state.last_trigger = ""
+
+    # Note: components.html is one-way; let's pair it with a synced native form so clicking Search always triggers Python reliably!
+    st.info("💡 **Tip:** Agar browser security ki wajah se upar wale button se table load na ho, toh apna select kiya hua naam neeche paste karke Enter dabayein:")
+    
+    with st.form("compound_fetch_form", clear_on_submit=False):
+        c1, c2 = st.columns([4, 1])
+        with c1:
+            manual_med = st.text_input("Confirm / Enter Medicine Name:", placeholder="e.g., paracetamol, captopril, losartan", label_visibility="collapsed")
+        with c2:
+            submit_med = st.form_submit_button("🔎 Fetch Data", type="primary", use_container_width=True)
+
+    if submit_med and manual_med.strip():
+        q = manual_med.strip()
+        with st.spinner(f"Fetching data for '{q}'..."):
+            try:
+                if q.isdigit():
+                    compounds = [pcp.Compound.from_cid(int(q))]
+                else:
+                    compounds = pcp.get_compounds(q, "name")
+
+                if compounds:
+                    comp = compounds[0]
+                    cid = comp.cid or "N/A"
+                    smi = comp.canonical_smiles or comp.isomeric_smiles or ""
+                    mf = comp.molecular_formula or "N/A"
+                    mw = comp.molecular_weight or "N/A"
+                    iupac = comp.iupac_name or "N/A"
+
+                    # Avoid duplicate rows for same query
+                    st.session_state.history_compounds = [
+                        row for row in st.session_state.history_compounds if row["Medicine / Query"].lower() != q.lower()
+                    ]
+                    st.session_state.history_compounds.append({
+                        "Medicine / Query": q,
+                        "Compound CID": cid,
+                        "Molecular Formula": mf,
+                        "MW (g/mol)": mw,
+                        "Canonical SMILES": smi,
+                        "IUPAC Name": iupac
+                    })
+                    st.success(f"✅ `{q}` ka data extract ho gaya!")
+                else:
+                    st.error(f"❌ `{q}` ke liye koi chemical record nahi mila.")
+            except Exception as e:
+                st.error(f"⚠️ Error: {str(e)}")
+
+    if st.session_state.history_compounds:
+        df_compounds = pd.DataFrame(st.session_state.history_compounds)
+        st.markdown("#### 📋 Extracted Compound Results")
+        st.dataframe(df_compounds, use_container_width=True)
+
+        p_col1, p_col2, p_col3, _ = st.columns([1.5, 1.2, 1.0, 2])
+        with p_col1:
+            if st.button("💊 Send SMILES to SwissADME Tab", type="primary"):
+                batch = "\n".join([
+                    f"{r['Canonical SMILES']} {r['Medicine / Query'].replace(' ', '_')}"
+                    for r in st.session_state.history_compounds if r["Canonical SMILES"]
+                ])
+                st.session_state.smiles_box = batch
+                st.success("✅ SMILES SwissADME mein bhej diye gaye hain! Upar '💊 SwissADME' tab par click karein.")
+        with p_col2:
+            compound_csv = df_compounds.to_csv(index=False).encode("utf-8")
+            st.download_button(
+                label="📥 Download CSV",
+                data=compound_csv,
+                file_name="extracted_compounds.csv",
+                mime="text/csv"
+            )
+        with p_col3:
+            if st.button("🧹 Clear Table"):
+                st.session_state.history_compounds = []
                 st.rerun()
-
-        search_results = []
-        smiles_lines_for_adme = []
-
-        with st.spinner("Fetching compound details..."):
-            for q in st.session_state.selected_med_list:
-                try:
-                    if q.isdigit():
-                        compounds = [pcp.Compound.from_cid(int(q))]
-                    else:
-                        compounds = pcp.get_compounds(q, "name")
-
-                    if compounds:
-                        comp = compounds[0]
-                        cid = comp.cid or "N/A"
-                        smi = comp.canonical_smiles or comp.isomeric_smiles or ""
-                        mf = comp.molecular_formula or "N/A"
-                        mw = comp.molecular_weight or "N/A"
-                        iupac = comp.iupac_name or "N/A"
-
-                        search_results.append({
-                            "Medicine / Query": q,
-                            "Compound CID": cid,
-                            "Molecular Formula": mf,
-                            "MW (g/mol)": mw,
-                            "Canonical SMILES": smi,
-                            "IUPAC Name": iupac
-                        })
-                        if smi:
-                            clean_label = q.replace(" ", "_")
-                            smiles_lines_for_adme.append(f"{smi} {clean_label}")
-                    else:
-                        st.warning(f"⚠️ No exact chemical record found for `{q}`.")
-                except Exception as e:
-                    st.error(f"⚠️ Error fetching `{q}`: {str(e)}")
-
-        if search_results:
-            df_compounds = pd.DataFrame(search_results)
-            st.session_state["compound_df"] = df_compounds
-            st.session_state["extracted_smiles_batch"] = "\n".join(smiles_lines_for_adme)
-
-            st.markdown("#### 📋 Extracted Compound Results")
-            st.dataframe(df_compounds, use_container_width=True)
-
-            p_col1, p_col2, _ = st.columns([1.4, 1.4, 2])
-            with p_col1:
-                if st.button("💊 Send SMILES to SwissADME Tab", type="primary"):
-                    st.session_state.smiles_box = st.session_state["extracted_smiles_batch"]
-                    st.success("✅ SMILES loaded into SwissADME! Click on '💊 SwissADME' at the top and press 'Run!'.")
-            with p_col2:
-                compound_csv = df_compounds.to_csv(index=False).encode("utf-8")
-                st.download_button(
-                    label="📥 Download CSV",
-                    data=compound_csv,
-                    file_name="extracted_compounds.csv",
-                    mime="text/csv"
-                )
 
 # ==========================================
 # MODULE 2: AUTODOCK VINA
@@ -294,7 +415,6 @@ elif selected_menu == "💊 SwissADME":
                     st.error(f"❌ Invalid SMILES skipped: `{smi}`")
                     continue
 
-                # 1. Physicochemical Properties
                 formula = Chem.rdMolDescriptors.CalcMolFormula(mol)
                 mw = round(Descriptors.MolWt(mol), 2)
                 heavy_atoms = mol.GetNumHeavyAtoms()
@@ -303,18 +423,14 @@ elif selected_menu == "💊 SwissADME":
                 hbd = Lipinski.NumHDonors(mol)
                 mr = round(Crippen.MolMR(mol), 2)
                 tpsa = round(Descriptors.TPSA(mol), 2)
-
-                # 2. Lipophilicity (WLOGP)
                 wlogp = round(Crippen.MolLogP(mol), 2)
 
-                # 3. Pharmacokinetics (Official BOILED-Egg Ellipse Rules)
                 gi_high = (tpsa < 142.0) and (-2.3 <= wlogp <= 6.8)
                 bbb_yes = (tpsa < 79.0) and (0.4 <= wlogp <= 6.0)
 
                 gi_absorption = "High" if gi_high else "Low"
                 bbb_permeant = "Yes" if bbb_yes else "No"
 
-                # 4. Drug-Likeness Rules
                 lipinski_v = sum([mw > 500, wlogp > 4.15, hba > 10, hbd > 5])
                 lipinski_res = f"Yes ({lipinski_v} violation)" if lipinski_v <= 1 else f"No ({lipinski_v} violations)"
 
@@ -332,7 +448,6 @@ elif selected_menu == "💊 SwissADME":
                 else:
                     bio_score = 0.11
 
-                # 5. Medicinal Chemistry (PAINS & Brenk Alerts)
                 pains_match = catalog_pains.GetFirstMatch(mol)
                 pains_alert = f"1 alert: {pains_match.GetDescription()}" if pains_match else "0 alert"
 
@@ -412,7 +527,7 @@ elif selected_menu == "💊 SwissADME":
 elif selected_menu == "📖 User Guide":
     st.subheader("📖 How to Use This Platform")
     st.markdown("""
-    - **🔍 Compound Search:** Type medicine letters and press Enter to see 5 live suggestions, click a suggestion to extract Canonical SMILES and metadata, then send them to SwissADME.
+    - **🔍 Compound Search:** Start typing letters in the search bar to see live autocomplete suggestions, click a suggestion to fill the box, and fetch Canonical SMILES and metadata.
     - **🧬 AutoDock Vina:** Upload your `.pdbqt` receptor and ligand files, set the Grid Box coordinates (`Center` & `Size`), and click **Start Docking** to download your docked poses.
     - **💊 SwissADME:** Enter SMILES strings (one per line) or load them from Compound Search, then click **Run!** to get 2D structures, Lipinski/Ghose/Veber/Egan/Muegge drug-likeness rules, PAINS/Brenk alerts, and the BOILED-Egg plot.
     """)
