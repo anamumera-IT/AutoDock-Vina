@@ -10,16 +10,12 @@ from vina import Vina
 from rdkit import Chem
 from rdkit.Chem import Descriptors, Lipinski, Crippen, Draw, FilterCatalog
 
-# Page Config
 st.set_page_config(
     page_title="Molecular Docking & SwissADME Portal",
     page_icon="🧬",
     layout="wide"
 )
 
-# ==========================================
-# COMPREHENSIVE MEDICINE & COMPOUND DICTIONARY
-# ==========================================
 MEDICINE_LIST = sorted(list(set([
     "Abacavir", "Acarbose", "Acebutolol", "Acetaminophen", "Acetazolamide", "Acetylsalicylic acid",
     "Acyclovir", "Adapalene", "Adenosine", "Albendazole", "Albuterol", "Alendronate", "Alfuzosin",
@@ -81,9 +77,6 @@ MEDICINE_LIST = sorted(list(set([
     "Valproic acid", "Valsartan", "Vancomycin", "Venlafaxine", "Verapamil", "Warfarin", "Zolpidem"
 ])))
 
-# ==========================================
-# TOP HEADER & NAVIGATION MENU BAR
-# ==========================================
 st.markdown("""
     <style>
     .top-header {
@@ -93,16 +86,8 @@ st.markdown("""
         color: white;
         margin-bottom: 15px;
     }
-    .top-header h1 {
-        margin: 0;
-        font-size: 28px;
-        color: white;
-    }
-    .top-header p {
-        margin: 4px 0 0 0;
-        font-size: 14px;
-        opacity: 0.9;
-    }
+    .top-header h1 { margin: 0; font-size: 28px; color: white; }
+    .top-header p { margin: 4px 0 0 0; font-size: 14px; opacity: 0.9; }
     </style>
     <div class="top-header">
         <h1>🧬 Molecular Docking & Drug Discovery Portal</h1>
@@ -119,12 +104,9 @@ selected_menu = st.radio(
 
 st.divider()
 
-# ==========================================
-# MODULE 1: COMPOUND SEARCH (INSTANT DROPDOWN INSIDE INPUT BOX)
-# ==========================================
 if selected_menu == "🔍 Compound Search":
     st.subheader("🔍 Compound Search & SMILES Extractor")
-    st.caption("Click inside the search box and start typing (e.g., 'pa', 'cap', 'los') — dropdown suggestions will appear right inside the box as you type.")
+    st.caption("Click inside the dropdown box below and start typing — matching medicines will appear automatically as you type.")
 
     if "history_compounds" not in st.session_state:
         st.session_state.history_compounds = []
@@ -138,19 +120,19 @@ if selected_menu == "🔍 Compound Search":
                 "🔎 Medicine Name:",
                 options=MEDICINE_LIST,
                 index=None,
-                placeholder="Start typing medicine name (e.g., pa, cap, los)...",
+                placeholder="Type here (e.g. pa, ca, lo) — live dropdown opens as you type...",
                 accept_new_options=True,
                 label_visibility="collapsed",
-                key="instant_dropdown_box"
+                key="on_type_dropdown"
             )
         else:
             selected_med = st.selectbox(
                 "🔎 Medicine Name:",
                 options=MEDICINE_LIST,
                 index=None,
-                placeholder="Start typing medicine name (e.g., pa, cap, los)...",
+                placeholder="Type here (e.g. pa, ca, lo) — live dropdown opens as you type...",
                 label_visibility="collapsed",
-                key="instant_dropdown_box"
+                key="on_type_dropdown"
             )
 
     with col_btn:
@@ -224,9 +206,6 @@ if selected_menu == "🔍 Compound Search":
                 st.session_state.history_compounds = []
                 st.rerun()
 
-# ==========================================
-# MODULE 2: AUTODOCK VINA
-# ==========================================
 elif selected_menu == "🧬 AutoDock Vina":
     st.subheader("🧬 AutoDock Vina — Online Molecular Docking")
     st.write("Perform online molecular docking using the official Scripps AutoDock Vina.")
@@ -280,9 +259,6 @@ elif selected_menu == "🧬 AutoDock Vina":
         else:
             st.warning("Please upload both Receptor and Ligand files to proceed.")
 
-# ==========================================
-# MODULE 3: SWISSADME
-# ==========================================
 elif selected_menu == "💊 SwissADME":
     st.subheader("💊 SwissADME — Pharmacokinetics, Drug-Likeness & Medicinal Chemistry")
     st.caption("Powered by RDKit using official SwissADME / BOILED-Egg physicochemical thresholds.")
@@ -447,13 +423,10 @@ elif selected_menu == "💊 SwissADME":
                     ax.legend(loc="upper right")
                     st.pyplot(fig)
 
-# ==========================================
-# MODULE 4: USER GUIDE
-# ==========================================
 elif selected_menu == "📖 User Guide":
     st.subheader("📖 How to Use This Platform")
     st.markdown("""
-    - **🔍 Compound Search:** Click the search box and type letters (`pa`, `cap`, `los`) — live dropdown suggestions appear instantly inside the box without pressing Enter. Select one and click **Search**.
+    - **🔍 Compound Search:** Click the dropdown box and start typing (`pa`, `ca`, `lo`) — live suggestions open right inside the dropdown on every keystroke. Pick one and click **Search**.
     - **🧬 AutoDock Vina:** Upload your `.pdbqt` receptor and ligand files, set the Grid Box coordinates (`Center` & `Size`), and click **Start Docking** to download your docked poses.
     - **💊 SwissADME:** Enter SMILES strings (one per line) or load them from Compound Search, then click **Run!** to get 2D structures, Lipinski/Ghose/Veber/Egan/Muegge drug-likeness rules, PAINS/Brenk alerts, and the BOILED-Egg plot.
     """)
