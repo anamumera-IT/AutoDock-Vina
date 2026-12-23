@@ -138,8 +138,8 @@ elif selected_menu == "💊 SwissADME":
             st.rerun()
     with b_col3:
         run_clicked = st.button("🔴 Run!", type="primary")
-    with b_col4:
-        st.link_button("🌐 Open Official SwissADME Server", "https://www.swissadme.ch/")
+   # with b_col4:
+        #st.link_button("🌐 Open Official SwissADME Server", "https://www.swissadme.ch/")
 
     smiles_input = st.text_area(
         "Enter a list of SMILES here (one per line, optional name after space):",
