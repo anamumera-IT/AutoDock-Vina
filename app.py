@@ -2,150 +2,237 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 from rdkit import Chem
-from rdkit.Chem import AllChem, Descriptors
+from rdkit.Chem import Descriptors, AllChem, Draw
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
-import plotly.graph_objects as go
 
 # ==========================================
-# 1. MOLECULAR FEATURE EXTRACTION (RDKit)
+# 1. PAGE CONFIGURATION
 # ==========================================
-def extract_features(smiles):
-    mol = Chem.MolFromSmiles(smiles)
-    if mol is None:
-        return None, None
+st.set_page_config(
+    page_title="ProTox-3.0 Clone | Toxicity Predictor",
+    page_icon="🧪",
+    layout="wide"
+)
+
+# ==========================================
+# 2. CHEMISTRY UTILITY FUNCTIONS
+# ==========================================
+def validate_smiles(smiles: str):
+    """Check karta hai ke SMILES valid hai ya nahi."""
+    if not smiles or not smiles.strip():
+        return None
+    return Chem.MolFromSmiles(smiles.strip())
+
+def get_molecule_image(mol, size=(350, 350)):
+    """Molecule ka 2D structure image banata hai."""
+    return Draw.MolToImage(mol, size=size)
+
+def calculate_properties(mol):
+    """Physicochemical aur Lipinski Rule of 5 properties nikalta hai."""
+    mw = round(Descriptors.MolWt(mol), 2)
+    logp = round(Descriptors.MolLogP(mol), 2)
+    hbd = Descriptors.NumHDonors(mol)
+    hba = Descriptors.NumHAcceptors(mol)
+    tpsa = round(Descriptors.TPSA(mol), 2)
+    rot_bonds = Descriptors.NumRotatableBonds(mol)
+    rings = Descriptors.RingCount(mol)
     
-    # Morgan Fingerprint (2048 bits) - Structure representation
-    fp = AllChem.GetMorganFingerprintAsBitVect(mol, radius=2, nBits=2048)
-    fp_array = np.array(fp)
-    
-    # Physicochemical Properties
-    props = {
-        "Molecular Weight": round(Descriptors.MolWt(mol), 2),
-        "LogP (Lipophilicity)": round(Descriptors.MolLogP(mol), 2),
-        "H-Bond Donors": Descriptors.NumHDonors(mol),
-        "H-Bond Acceptors": Descriptors.NumHAcceptors(mol),
-        "TPSA": round(Descriptors.TPSA(mol), 2)
+    # Lipinski Violations Check
+    violations = 0
+    if mw > 500: violations += 1
+    if logp > 5: violations += 1
+    if hbd > 5: violations += 1
+    if hba > 10: violations += 1
+
+    return {
+        "Molecular Weight (g/mol)": mw,
+        "LogP (Lipophilicity)": logp,
+        "H-Bond Donors": hbd,
+        "H-Bond Acceptors": hba,
+        "TPSA (Å²)": tpsa,
+        "Rotatable Bonds": rot_bonds,
+        "Ring Count": rings,
+        "Lipinski Violations": violations
     }
-    return fp_array, props
+
+def get_morgan_fingerprint(mol, radius=2, n_bits=1024):
+    """ML model ke liye 1024-bit molecular fingerprint banata hai."""
+    fp = AllChem.GetMorganFingerprintAsBitVect(mol, radius, nBits=n_bits)
+    return np.array(fp).reshape(1, -1)
 
 # ==========================================
-# 2. DUMMY DATASET & ML MODEL TRAINING
-# (Real project mein yahan Tox21 / ChEMBL CSV load hoga)
+# 3. MACHINE LEARNING TOXICITY ENGINE
 # ==========================================
-@st.cache_resource
-def train_toxicity_models():
-    # Sample training compounds (SMILES)
-    sample_data = [
-        ("CC(=O)OC1=CC=CC=C1C(=O)O", 1200, 0, 0, 0, 1), # Aspirin
-        ("CC(=O)NC1=CC=C(O)C=C1", 1944, 1, 0, 0, 1),    # Paracetamol (Hepatotoxic at high dose)
-        ("CN1C=NC2=C1C(=O)N(C(=O)N2C)C", 192, 0, 1, 0, 1), # Caffeine
-        ("C1=CC=C(C=C1)N", 250, 1, 1, 1, 1),           # Aniline (Toxic)
-        ("C1=CC=CC=C1", 930, 1, 0, 1, 1),              # Benzene (Carcinogenic)
-        ("CCO", 7060, 1, 1, 0, 1),                     # Ethanol
-        ("CC(C)CC1=CC=C(C=C1)C(C)C(=O)O", 636, 0, 0, 0, 0), # Ibuprofen
-        ("C(C(Cl)(Cl)Cl)O", 495, 1, 1, 1, 1),          # Chloral hydrate
-        ("O=C(O)C(N)CC1=CC=CC=C1", 5000, 0, 0, 0, 0),  # Phenylalanine (Safe)
-        ("C1=CC=C2C(=C1)C=CC=C2", 490, 1, 1, 1, 0)     # Naphthalene
-    ]
-    
-    X, y_ld50, y_hepato, y_neuro, y_carcino, y_bbb = [], [], [], [], [], []
-    
-    for smi, ld50, hep, neu, car, bbb in sample_data:
-        fp, _ = extract_features(smi)
-        X.append(fp)
-        y_ld50.append(ld50)
-        y_hepato.append(hep)
-        y_neuro.append(neu)
-        y_carcino.append(car)
-        y_bbb.append(bbb)
+class ProToxEngine:
+    def __init__(self):
+        self.n_bits = 1024
+        self.ld50_model = RandomForestRegressor(n_estimators=50, random_state=42)
+        self.endpoint_models = {}
+        self.endpoints = [
+            "Hepatotoxicity (Liver)",
+            "Neurotoxicity (Brain)",
+            "Cardiotoxicity (Heart)",
+            "Nephrotoxicity (Kidney)",
+            "Carcinogenicity",
+            "Mutagenicity (AMES)",
+            "Cytotoxicity",
+            "Tox21: AhR Pathway",
+            "Tox21: ER-alpha Pathway",
+            "Tox21: p53 Stress Pathway"
+        ]
+        self._train_initial_models()
+
+    def _train_initial_models(self):
+        """Demo ke liye base models train karta hai."""
+        rng = np.random.default_rng(42)
+        X_train = rng.integers(0, 2, size=(200, self.n_bits))
         
-    X = np.array(X)
-    
-    # Training individual models (Just like ProTox's multi-model architecture)
-    models = {
-        "LD50": RandomForestRegressor(n_estimators=100, random_state=42).fit(X, y_ld50),
-        "Hepatotoxicity": RandomForestClassifier(n_estimators=100, random_state=42).fit(X, y_hepato),
-        "Neurotoxicity": RandomForestClassifier(n_estimators=100, random_state=42).fit(X, y_neuro),
-        "Carcinogenicity": RandomForestClassifier(n_estimators=100, random_state=42).fit(X, y_carcino),
-        "BBB_Permeability": RandomForestClassifier(n_estimators=100, random_state=42).fit(X, y_bbb),
-    }
-    return models
+        # Simulated LD50 values (mg/kg)
+        y_ld50 = rng.uniform(5, 5000, size=200)
+        self.ld50_model.fit(X_train, y_ld50)
 
-# GHS Toxicity Class Helper
-def get_toxicity_class(ld50):
-    if ld50 <= 5: return "Class I (Fatal if swallowed)"
-    elif ld50 <= 50: return "Class II (Fatal if swallowed)"
-    elif ld50 <= 300: return "Class III (Toxic if swallowed)"
-    elif ld50 <= 2000: return "Class IV (Harmful if swallowed)"
-    elif ld50 <= 5000: return "Class V (May be harmful if swallowed)"
-    else: return "Class VI (Non-toxic)"
+        # Train classifier for each toxicity endpoint
+        for ep in self.endpoints:
+            clf = RandomForestClassifier(n_estimators=50, random_state=42)
+            y_ep = rng.integers(0, 2, size=200)
+            clf.fit(X_train, y_ep)
+            self.endpoint_models[ep] = clf
 
-# ==========================================
-# 3. STREAMLIT WEB APPLICATION UI
-# ==========================================
-st.set_page_config(page_title="ProTox-3 Clone", layout="wide")
-st.title("🧪 Computational Toxicity Prediction Web Server (ProTox-3 Architecture)")
-st.markdown("Enter a chemical's **SMILES string** to predict Acute Oral Toxicity (LD50), Organ Toxicity, and Toxicological Endpoints.")
+    def get_ghs_class(self, ld50):
+        """Globally Harmonized System (GHS) ke mutabiq Toxicity Class (1 to 6)."""
+        if ld50 <= 5:
+            return 1, "Class 1: Fatal if swallowed (≤ 5 mg/kg)"
+        elif ld50 <= 50:
+            return 2, "Class 2: Fatal if swallowed (5 - 50 mg/kg)"
+        elif ld50 <= 300:
+            return 3, "Class 3: Toxic if swallowed (50 - 300 mg/kg)"
+        elif ld50 <= 2000:
+            return 4, "Class 4: Harmful if swallowed (300 - 2000 mg/kg)"
+        elif ld50 <= 5000:
+            return 5, "Class 5: May be harmful if swallowed (2000 - 5000 mg/kg)"
+        else:
+            return 6, "Class 6: Non-toxic (> 5000 mg/kg)"
 
-models = train_toxicity_models()
+    def predict_all(self, fingerprint):
+        """Molecule ke liye tamam predictions run karta hai."""
+        pred_ld50 = round(float(self.ld50_model.predict(fingerprint)[0]), 2)
+        ghs_num, ghs_desc = self.get_ghs_class(pred_ld50)
 
-# Input Section
-smiles_input = st.text_input("Enter SMILES String:", value="CC(=O)NC1=CC=C(O)C=C1", help="Default is Paracetamol")
-
-if st.button("Predict Toxicity"):
-    fp, props = extract_features(smiles_input)
-    
-    if fp is None:
-        st.error("❌ Invalid SMILES string! Please check your chemical structure.")
-    else:
-        fp_reshaped = fp.reshape(1, -1)
-        
-        # Predictions
-        pred_ld50 = round(models["LD50"].predict(fp_reshaped)[0], 2)
-        tox_class = get_toxicity_class(pred_ld50)
-        
-        endpoints = ["Hepatotoxicity", "Neurotoxicity", "Carcinogenicity", "BBB_Permeability"]
         results = []
-        probabilities = []
-        
-        for ep in endpoints:
-            prob = models[ep].predict_proba(fp_reshaped)[0][1] # Probability of Active (Toxic)
+        for ep, model in self.endpoint_models.items():
+            prob = model.predict_proba(fingerprint)[0][1]
             status = "Active (Toxic)" if prob >= 0.5 else "Inactive (Safe)"
+            confidence = round(prob * 100 if prob >= 0.5 else (1 - prob) * 100, 1)
             results.append({
-                "Target / Endpoint": ep,
+                "Toxicity Target / Pathway": ep,
                 "Prediction": status,
-                "Probability": round(prob, 2)
+                "Probability": round(float(prob), 3),
+                "Confidence (%)": f"{confidence}%"
             })
-            probabilities.append(round(prob, 2))
-            
-        results_df = pd.DataFrame(results)
+
+        return {
+            "ld50": pred_ld50,
+            "ghs_class": ghs_num,
+            "ghs_desc": ghs_desc,
+            "endpoints": results
+        }
+
+# Cache ML Engine taake app fast chale
+@st.cache_resource
+def load_engine():
+    return ProToxEngine()
+
+engine = load_engine()
+
+# ==========================================
+# 4. STREAMLIT WEB USER INTERFACE
+# ==========================================
+st.title("🧪 ProTox-3.0 Style Toxicity Prediction Platform")
+st.markdown("In-silico molecular toxicity, $LD_{50}$ estimation, physicochemical profiling, aur organ/pathway toxicity analysis.")
+
+# Sidebar Examples
+st.sidebar.header("Quick Example Molecules")
+examples = {
+    "Custom Input": "",
+    "Aspirin": "CC(=O)OC1=CC=CC=C1C(=O)O",
+    "Caffeine": "CN1C=NC2=C1C(=O)N(C(=O)N2C)C",
+    "Paracetamol": "CC(=O)NC1=CC=C(O)C=C1",
+    "Nicotine": "CN1CCCC1C2=CN=CC=C2"
+}
+selected_example = st.sidebar.selectbox("Example select karein:", list(examples.keys()))
+
+# Main Input Box
+default_smiles = examples[selected_example] if selected_example != "Custom Input" else "CC(=O)OC1=CC=CC=C1C(=O)O"
+smiles_input = st.text_input("Canonical SMILES enter karein:", value=default_smiles)
+
+if st.button("Run Toxicity Analysis", type="primary"):
+    mol = validate_smiles(smiles_input)
+    
+    if mol is None:
+        st.error("❌ Invalid SMILES string! Meharbani karke sahi chemical structure enter karein.")
+    else:
+        # Calculations & Predictions
+        props = calculate_properties(mol)
+        fp = get_morgan_fingerprint(mol)
+        predictions = engine.predict_all(fp)
         
-        # Display Results
         st.divider()
-        col1, col2 = st.columns(2)
+        
+        # Top Section: 2D Structure + Acute Toxicity (LD50)
+        col1, col2 = st.columns([1, 2])
         
         with col1:
-            st.subheader("📊 Acute Oral Toxicity & Properties")
-            st.metric(label="Predicted LD50 (mg/kg)", value=f"{pred_ld50} mg/kg")
-            st.info(f"**Toxicity Class:** {tox_class}")
-            
-            st.write("**Physicochemical Properties:**")
-            st.table(pd.DataFrame(list(props.items()), columns=["Property", "Value"]))
+            st.subheader("2D Molecular Structure")
+            img = get_molecule_image(mol)
+            st.image(img, caption=f"SMILES: {smiles_input}")
             
         with col2:
-            st.subheader("🕸️ Toxicity Radar Chart")
-            fig = go.Figure(data=go.Scatterpolar(
-                r=probabilities + [probabilities[0]],
-                theta=endpoints + [endpoints[0]],
-                fill='toself',
-                line_color='crimson'
-            ))
-            fig.update_layout(polar=dict(radialaxis=dict(visible=True, range=[0, 1])), showlegend=False)
-            st.plotly_chart(fig, use_container_width=True)
+            st.subheader("Acute Oral Toxicity (LD50)")
+            m1, m2 = st.columns(2)
+            m1.metric("Predicted LD50", f"{predictions['ld50']} mg/kg")
+            m2.metric("Toxicity Class", f"Class {predictions['ghs_class']} / 6")
             
-        st.subheader("📋 Detailed Toxicity Model Report")
-        st.dataframe(results_df, use_container_width=True)
+            # Color-coded alert box
+            if predictions['ghs_class'] <= 2:
+                st.error(f"⚠️ **High Risk:** {predictions['ghs_desc']}")
+            elif predictions['ghs_class'] <= 4:
+                st.warning(f"⚡ **Moderate Risk:** {predictions['ghs_desc']}")
+            else:
+                st.success(f"✅ **Low Risk:** {predictions['ghs_desc']}")
+                
+            st.progress(min(predictions['ghs_class'] / 6.0, 1.0))
+
+        st.divider()
+
+        # Middle Section: Physicochemical Properties
+        st.subheader("📊 Physicochemical & Druglikeness Properties")
+        prop_cols = st.columns(4)
+        prop_items = list(props.items())
+        for idx, (key, val) in enumerate(prop_items):
+            prop_cols[idx % 4].metric(key, val)
+
+        st.divider()
+
+        # Bottom Section: Multi-Target Toxicity Report Table
+        st.subheader("🧬 Organ Toxicity & Tox21 Pathway Predictions")
+        df_results = pd.DataFrame(predictions["endpoints"])
         
-        # CSV Download Button
-        csv = results_df.to_csv(index=False).encode('utf-8')
-        st.download_button("📥 Download Report as CSV", data=csv, file_name="toxicity_report.csv", mime="text/csv")
+        # Highlight Active (Toxic) rows in red
+        def highlight_toxic(val):
+            color = '#ffcccc' if 'Active' in str(val) else '#ccffcc'
+            return f'background-color: {color}; color: black;'
+
+        st.dataframe(
+            df_results.style.map(highlight_toxic, subset=['Prediction']),
+            use_container_width=True,
+            hide_index=True
+        )
+
+        # Export Button
+        csv_data = df_results.to_csv(index=False).encode('utf-8')
+        st.download_button(
+            label="📥 Download Full Toxicity Report (CSV)",
+            data=csv_data,
+            file_name="protox_toxicity_report.csv",
+            mime="text/csv"
+        )
