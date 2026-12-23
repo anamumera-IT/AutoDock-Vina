@@ -108,7 +108,7 @@ selected_menu = st.radio(
     options=["🔍 Compound Search", "🧬 AutoDock Vina", "💊 SwissADME", "📖 User Guide"],
     horizontal=True,
     label_visibility="collapsed"
-).. yar  User Guide as ki jaga add ho sakta wo oper wala link?
+)
 
 
 st.divider()
