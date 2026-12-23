@@ -111,18 +111,21 @@ selected_menu = st.radio(
 st.divider()
 
 # ==========================================
-# MODULE 1: COMPOUND SEARCH (TRUE PLACEHOLDER + AUTO CLEAR)
+# MODULE 1: COMPOUND SEARCH (AUTO-SEARCH ON SELECT)
 # ==========================================
 def clear_search_and_table():
     st.session_state.history_compounds = []
     st.session_state["on_type_dropdown"] = None
+    st.session_state["last_auto_searched"] = None
 
 if selected_menu == "🔍 Compound Search":
     st.subheader("🔍 Compound Search & SMILES Extractor")
-    st.caption("Click the box below and start typing (e.g., 'pa', 'ca', 'lo') — matching medicines will filter live inside the dropdown.")
+    st.caption("Click the box below and start typing (e.g., 'pa', 'ca', 'lo') — selecting any suggestion automatically fetches its data.")
 
     if "history_compounds" not in st.session_state:
         st.session_state.history_compounds = []
+    if "last_auto_searched" not in st.session_state:
+        st.session_state.last_auto_searched = None
 
     col_box, col_btn, col_clr = st.columns([4.0, 0.9, 0.9])
 
@@ -142,11 +145,15 @@ if selected_menu == "🔍 Compound Search":
     with col_clr:
         st.button("🧹 Clear", on_click=clear_search_and_table, use_container_width=True)
 
-    if search_clicked:
+    # Trigger automatically when a new option is selected OR when Search button is clicked
+    auto_triggered = bool(selected_med and selected_med != st.session_state.last_auto_searched)
+
+    if auto_triggered or search_clicked:
         if not selected_med:
             st.warning("Please type and select a medicine from the dropdown list first.")
         else:
             q = selected_med.strip()
+            st.session_state.last_auto_searched = selected_med
             lookup_name = "Paracetamol" if q.lower() == "panadol" else q
 
             with st.spinner(f"Fetching SMILES & chemical data for '{q}'..."):
@@ -431,7 +438,7 @@ elif selected_menu == "💊 SwissADME":
 elif selected_menu == "📖 User Guide":
     st.subheader("📖 How to Use This Platform")
     st.markdown("""
-    - **🔍 Compound Search:** Click the dropdown box and start typing (`pa`, `ca`, `lo`) — matching medicines filter live inside the dropdown. Pick one and click **Search**, or click **Clear** to reset the box and table.
+    - **🔍 Compound Search:** Click the dropdown box, type letters (`pa`, `ca`, `lo`), and click any suggestion — it automatically extracts Canonical SMILES and metadata into the table below.
     - **🧬 AutoDock Vina:** Upload your `.pdbqt` receptor and ligand files, set the Grid Box coordinates (`Center` & `Size`), and click **Start Docking** to download your docked poses.
     - **💊 SwissADME:** Enter SMILES strings (one per line) or load them from Compound Search, then click **Run!** to get 2D structures, Lipinski/Ghose/Veber/Egan/Muegge drug-likeness rules, PAINS/Brenk alerts, and the BOILED-Egg plot.
     """)
