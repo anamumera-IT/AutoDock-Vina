@@ -203,10 +203,10 @@ class ProToxEngine:
         }
 
 @st.cache_resource
-def load_engine_v2():
+def load_engine():
     return ProToxEngine()
 
-engine = load_engine_v2()
+engine = load_engine()
 
 # ==========================================
 # 4. SESSION STATE & STREAMLIT USER INTERFACE
@@ -298,12 +298,7 @@ if st.button("🚀 Start Tox-Prediction", type="primary"):
     else:
         props = calculate_properties(mol)
         fp = get_morgan_fingerprint(mol)
-
-        if hasattr(engine, "predict_selected"):
-            predictions = engine.predict_selected(fp, selected_endpoints)
-        else:
-            fresh_engine = ProToxEngine()
-            predictions = fresh_engine.predict_selected(fp, selected_endpoints)
+        predictions = engine.predict_selected(fp, selected_endpoints)
 
         st.divider()
 
