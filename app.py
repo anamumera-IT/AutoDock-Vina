@@ -228,6 +228,7 @@ def clear_all_checks():
 
 st.title("🧪 ProTox-3.0 Toxicity Prediction Platform")
 st.markdown("In-silico molecular toxicity, $LD_{50}$ estimation, physicochemical profiling, and organ/pathway toxicity analysis.")
+<a href="https://autodock-vina-cfx7cqnfscwpcjhqn7wppy.streamlit.app/" target="_blank">Open Molecular Docking & Toxicity Portal</a>
 
 # --- SIDEBAR: LIVE MEDICINE SEARCH & EXAMPLES ---
 st.sidebar.header("🔍 PubChem Medicine Search")
