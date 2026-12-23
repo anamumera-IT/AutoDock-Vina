@@ -103,20 +103,17 @@ st.markdown("""
 
 col_menu, col_link = st.columns([4, 1.3])
 
-with col_menu:
-    selected_menu = st.radio(
-        "Navigation Menu",
-        options=["🔍 Compound Search", "🧬 AutoDock Vina", "💊 SwissADME"],
-        horizontal=True,
-        label_visibility="collapsed"
-    )
-
-with col_link:
-    st.link_button(
-        "☠️ ProTox-3.0 Portal",
-        "https://streamlit.app",
-        use_container_width=True
-    )
+selected_menu = st.radio(
+    "Navigation Menu",
+    options=[
+        "🔍 Compound Search",
+        "🧬 AutoDock Vina",
+        "💊 SwissADME",
+        "[☠️ Open Portal](https://autodock-vina-cfx7cqnfscwpcjhqn7wppy.streamlit.app/)"
+    ],
+    horizontal=True,
+    label_visibility="collapsed"
+)
 
 
 st.divider()
