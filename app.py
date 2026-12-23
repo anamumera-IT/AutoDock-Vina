@@ -1,11 +1,4 @@
-import os
-import re
-import subprocess
-import tempfile
-import pandas as pd
-import streamlit as st
-from vina import Vina
-
+import streamlit as st from vina import Vina import os
 st.set_page_config(page_title="AutoDock Vina Web App", page_icon="🧬") st.title("🧬 AutoDock Vina Web App") st.write("Perform online molecular docking using the official Scripps AutoDock Vina.")
 File Uploader Section
 receptor_file = st.file_uploader("1. Upload Receptor PDBQT File (.pdbqt)", type=["pdbqt"]) ligand_file = st.file_uploader("2. Upload Ligand PDBQT File (.pdbqt)", type=["pdbqt"])
@@ -40,3 +33,4 @@ if st.button("🚀 Start Docking"): if receptor_file and ligand_file: with st.sp
             st.error(f"An error occurred: {str(e)}")
 else:
     st.warning("Please upload both Receptor and Ligand files to proceed.")
+
