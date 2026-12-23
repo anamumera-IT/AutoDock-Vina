@@ -1,5 +1,7 @@
 import io
 import base64
+import urllib.parse
+import requests
 import pandas as pd
 import streamlit as st
 import matplotlib.pyplot as plt
@@ -40,13 +42,13 @@ st.markdown("""
     </style>
     <div class="top-header">
         <h1>🧬 Molecular Docking & Drug Discovery Portal</h1>
-        <p>Select a module from the top menu to run AutoDock Vina or SwissADME analysis</p>
+        <p>Select a module from the top menu to fetch PubChem data, run AutoDock Vina, or perform SwissADME analysis</p>
     </div>
 """, unsafe_allow_html=True)
 
 selected_menu = st.radio(
     "Navigation Menu",
-    options=["🧬 AutoDock Vina", "💊 SwissADME", "📖 User Guide"],
+    options=["🔍 PubChem", "🧬 AutoDock Vina", "💊 SwissADME", "📖 User Guide"],
     horizontal=True,
     label_visibility="collapsed"
 )
@@ -54,9 +56,94 @@ selected_menu = st.radio(
 st.divider()
 
 # ==========================================
-# MODULE 1: AUTODOCK VINA
+# MODULE 1: PUBCHEM SEARCH & SMILES FETCHER
 # ==========================================
-if selected_menu == "🧬 AutoDock Vina":
+if selected_menu == "🔍 PubChem":
+    st.subheader("🔍 PubChem — Compound Search & SMILES Extractor")
+    st.caption("Search single or multiple compounds by Name or PubChem CID to fetch SMILES and physicochemical metadata.")
+
+    pubchem_query = st.text_area(
+        "Enter Compound Names or CIDs (one per line):",
+        value="Captopril\nLisinopril\nLosartan\n1983",
+        height=130
+    )
+
+    if st.button("🔎 Search PubChem", type="primary"):
+        queries = [q.strip() for q in pubchem_query.strip().split("\n") if q.strip()]
+        if not queries:
+            st.warning("Please enter at least one compound name or CID.")
+        else:
+            pubchem_results = []
+            smiles_lines_for_adme = []
+
+            with st.spinner("Fetching data from PubChem database..."):
+                for q in queries:
+                    encoded_q = urllib.parse.quote(q)
+                    id_type = "cid" if q.isdigit() else "name"
+                    url = (
+                        f"https://nih.gov{id_type}/{encoded_q}/"
+                        "property/MolecularFormula,MolecularWeight,CanonicalSMILES,IsomericSMILES,IUPACName/JSON"
+                    )
+                    try:
+                        resp = requests.get(url, timeout=10)
+                        if resp.status_code == 200:
+                            data = resp.json()
+                            props = data["PropertyTable"]["Properties"][0]
+                            cid = props.get("CID", "N/A")
+                            smi = (
+                                props.get("CanonicalSMILES")
+                                or props.get("IsomericSMILES")
+                                or props.get("ConnectivitySMILES")
+                                or props.get("SMILES")
+                                or ""
+                            )
+                            mf = props.get("MolecularFormula", "N/A")
+                            mw = props.get("MolecularWeight", "N/A")
+                            iupac = props.get("IUPACName", "N/A")
+
+                            pubchem_results.append({
+                                "Query": q,
+                                "PubChem CID": cid,
+                                "Molecular Formula": mf,
+                                "MW (g/mol)": mw,
+                                "Canonical SMILES": smi,
+                                "IUPAC Name": iupac
+                            })
+                            if smi:
+                                clean_label = q.replace(" ", "_")
+                                smiles_lines_for_adme.append(f"{smi} {clean_label}")
+                        else:
+                            st.error(f"❌ Compound not found on PubChem: `{q}`")
+                    except Exception as e:
+                        st.error(f"⚠️ Error fetching `{q}`: {str(e)}")
+
+            if pubchem_results:
+                st.session_state["pubchem_df"] = pd.DataFrame(pubchem_results)
+                st.session_state["pubchem_smiles_batch"] = "\n".join(smiles_lines_for_adme)
+                st.success(f"✅ Retrieved {len(pubchem_results)} compound(s) from PubChem!")
+
+    if "pubchem_df" in st.session_state and not st.session_state["pubchem_df"].empty:
+        st.markdown("#### 📋 PubChem Compound Results")
+        st.dataframe(st.session_state["pubchem_df"], use_container_width=True)
+
+        p_col1, p_col2 = st.columns([1.4, 1.4])
+        with p_col1:
+            if st.button("💊 Send SMILES to SwissADME Tab"):
+                st.session_state.smiles_box = st.session_state["pubchem_smiles_batch"]
+                st.success("✅ SMILES loaded into SwissADME! Click on the '💊 SwissADME' tab at the top and press 'Run!'.")
+        with p_col2:
+            pubchem_csv = st.session_state["pubchem_df"].to_csv(index=False).encode("utf-8")
+            st.download_button(
+                label="📥 Download PubChem Data (.csv)",
+                data=pubchem_csv,
+                file_name="pubchem_compounds.csv",
+                mime="text/csv"
+            )
+
+# ==========================================
+# MODULE 2: AUTODOCK VINA
+# ==========================================
+elif selected_menu == "🧬 AutoDock Vina":
     st.subheader("🧬 AutoDock Vina — Online Molecular Docking")
     st.write("Perform online molecular docking using the official Scripps AutoDock Vina.")
 
@@ -110,7 +197,7 @@ if selected_menu == "🧬 AutoDock Vina":
             st.warning("Please upload both Receptor and Ligand files to proceed.")
 
 # ==========================================
-# MODULE 2: SWISSADME (EXACT MODELS & UI)
+# MODULE 3: SWISSADME (EXACT MODELS & UI)
 # ==========================================
 elif selected_menu == "💊 SwissADME":
     st.subheader("💊 SwissADME — Pharmacokinetics, Drug-Likeness & Medicinal Chemistry")
@@ -138,8 +225,6 @@ elif selected_menu == "💊 SwissADME":
             st.rerun()
     with b_col3:
         run_clicked = st.button("🔴 Run!", type="primary")
-   # with b_col4:
-        #st.link_button("🌐 Open Official SwissADME Server", "https://www.swissadme.ch/")
 
     smiles_input = st.text_area(
         "Enter a list of SMILES here (one per line, optional name after space):",
@@ -152,7 +237,6 @@ elif selected_menu == "💊 SwissADME":
         if not lines:
             st.warning("Please enter at least one SMILES string or click 'Fill with an example'.")
         else:
-            # Initialize PAINS & Brenk Filter Catalogs (same as SwissADME)
             params_pains = FilterCatalog.FilterCatalogParams()
             params_pains.AddCatalog(FilterCatalog.FilterCatalogParams.FilterCatalogs.PAINS)
             catalog_pains = FilterCatalog.FilterCatalog(params_pains)
@@ -184,7 +268,7 @@ elif selected_menu == "💊 SwissADME":
                 mr = round(Crippen.MolMR(mol), 2)
                 tpsa = round(Descriptors.TPSA(mol), 2)
 
-                # 2. Lipophilicity (WLOGP - Wildman & Crippen used in BOILED-Egg)
+                # 2. Lipophilicity (WLOGP)
                 wlogp = round(Crippen.MolLogP(mol), 2)
 
                 # 3. Pharmacokinetics (Official BOILED-Egg Ellipse Rules)
@@ -194,7 +278,7 @@ elif selected_menu == "💊 SwissADME":
                 gi_absorption = "High" if gi_high else "Low"
                 bbb_permeant = "Yes" if bbb_yes else "No"
 
-                # 4. Drug-Likeness Rules (Exact SwissADME Criteria)
+                # 4. Drug-Likeness Rules
                 lipinski_v = sum([mw > 500, wlogp > 4.15, hba > 10, hbd > 5])
                 lipinski_res = f"Yes ({lipinski_v} violation)" if lipinski_v <= 1 else f"No ({lipinski_v} violations)"
 
@@ -203,7 +287,6 @@ elif selected_menu == "💊 SwissADME":
                 egan_ok = (wlogp <= 5.88) and (tpsa <= 131.6)
                 muegge_ok = (200 <= mw <= 600) and (-2 <= wlogp <= 5) and (tpsa <= 150) and (rot_bonds <= 15) and (hba <= 10) and (hbd <= 5)
 
-                # Abbott Bioavailability Score
                 if lipinski_v > 1:
                     bio_score = 0.17
                 elif tpsa <= 75:
@@ -249,7 +332,6 @@ elif selected_menu == "💊 SwissADME":
                 df_adme = pd.DataFrame(results)
                 st.success(f"✅ SwissADME Profile Generated for {len(df_adme)} Molecule(s)!")
 
-                # 2D Chemical Structure Cards (Like SwissADME Output Panel)
                 st.markdown("#### 🧪 2D Chemical Structures")
                 img_cols = st.columns(min(len(valid_mols), 4))
                 for i, (m_name, m_obj, _, _) in enumerate(valid_mols):
@@ -257,11 +339,9 @@ elif selected_menu == "💊 SwissADME":
                         img = Draw.MolToImage(m_obj, size=(240, 180))
                         st.image(img, caption=m_name, use_container_width=True)
 
-                # Full SwissADME Data Table
                 st.markdown("#### 📊 Complete Physicochemical, Pharmacokinetics & Drug-Likeness Table")
                 st.dataframe(df_adme, use_container_width=True)
 
-                # Download CSV Button
                 csv_data = df_adme.to_csv(index=False).encode("utf-8")
                 st.download_button(
                     label="📥 Download SwissADME Report (.csv)",
@@ -270,10 +350,8 @@ elif selected_menu == "💊 SwissADME":
                     mime="text/csv"
                 )
 
-                # BOILED-Egg Graphical Plot
                 with st.expander("🥚 Show BOILED-Egg Graphical Plot (GI vs. BBB Permeation)", expanded=True):
                     fig, ax = plt.subplots(figsize=(7, 4.5))
-                    # White ellipse = GI absorption; Yellow yolk = BBB permeation
                     white_egg = patches.Ellipse((71, 2.25), width=142, height=9.1, facecolor="#f8f9fa", edgecolor="#adb5bd", lw=1.5, label="HIA (GI Absorption)")
                     yellow_yolk = patches.Ellipse((39.5, 3.2), width=79, height=5.6, facecolor="#ffd43b", edgecolor="#fab005", lw=1.5, alpha=0.85, label="BBB Permeant (Yolk)")
                     ax.add_patch(white_egg)
@@ -293,11 +371,12 @@ elif selected_menu == "💊 SwissADME":
                     st.pyplot(fig)
 
 # ==========================================
-# MODULE 3: USER GUIDE
+# MODULE 4: USER GUIDE
 # ==========================================
 elif selected_menu == "📖 User Guide":
     st.subheader("📖 How to Use This Platform")
     st.markdown("""
+    - **🔍 PubChem:** Enter compound names (e.g., `Captopril`, `Losartan`) or PubChem CIDs (e.g., `1983`) to fetch Canonical SMILES, Molecular Formula, MW, and IUPAC names, then click **Send SMILES to SwissADME Tab**.
     - **🧬 AutoDock Vina:** Upload your `.pdbqt` receptor and ligand files, set the Grid Box coordinates (`Center` & `Size`), and click **Start Docking** to download your docked poses.
-    - **💊 SwissADME:** Enter SMILES strings (one per line) or click **Fill with an example**, then click **Run!** to get 2D structures, Lipinski/Ghose/Veber/Egan/Muegge drug-likeness rules, PAINS/Brenk alerts, and the BOILED-Egg plot.
+    - **💊 SwissADME:** Enter SMILES strings (one per line) or load them from PubChem, then click **Run!** to get 2D structures, Lipinski/Ghose/Veber/Egan/Muegge drug-likeness rules, PAINS/Brenk alerts, and the BOILED-Egg plot.
     """)
