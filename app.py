@@ -1,5 +1,4 @@
 import io
-import inspect
 import base64
 import pubchempy as pcp
 import pandas as pd
@@ -10,12 +9,16 @@ from vina import Vina
 from rdkit import Chem
 from rdkit.Chem import Descriptors, Lipinski, Crippen, Draw, FilterCatalog
 
+# Page Config
 st.set_page_config(
     page_title="Molecular Docking & SwissADME Portal",
     page_icon="🧬",
     layout="wide"
 )
 
+# ==========================================
+# COMPREHENSIVE MEDICINE & COMPOUND DICTIONARY
+# ==========================================
 MEDICINE_LIST = sorted(list(set([
     "Abacavir", "Acarbose", "Acebutolol", "Acetaminophen", "Acetazolamide", "Acetylsalicylic acid",
     "Acyclovir", "Adapalene", "Adenosine", "Albendazole", "Albuterol", "Alendronate", "Alfuzosin",
@@ -77,6 +80,11 @@ MEDICINE_LIST = sorted(list(set([
     "Valproic acid", "Valsartan", "Vancomycin", "Venlafaxine", "Verapamil", "Warfarin", "Zolpidem"
 ])))
 
+SEARCH_OPTIONS = [""] + MEDICINE_LIST
+
+# ==========================================
+# TOP HEADER & NAVIGATION MENU BAR
+# ==========================================
 st.markdown("""
     <style>
     .top-header {
@@ -104,9 +112,12 @@ selected_menu = st.radio(
 
 st.divider()
 
+# ==========================================
+# MODULE 1: COMPOUND SEARCH (ON-TYPE DROPDOWN)
+# ==========================================
 if selected_menu == "🔍 Compound Search":
     st.subheader("🔍 Compound Search & SMILES Extractor")
-    st.caption("Click inside the dropdown box below and start typing — matching medicines will appear automatically as you type.")
+    st.caption("Click the box below and start typing (e.g., 'pa', 'ca', 'lo') — matching medicines will filter live inside the dropdown.")
 
     if "history_compounds" not in st.session_state:
         st.session_state.history_compounds = []
@@ -114,44 +125,28 @@ if selected_menu == "🔍 Compound Search":
     col_box, col_btn = st.columns([4.2, 1])
 
     with col_box:
-        sb_params = inspect.signature(st.selectbox).parameters
-        if "accept_new_options" in sb_params:
-            selected_med = st.selectbox(
-                "🔎 Medicine Name:",
-                options=MEDICINE_LIST,
-                index=None,
-                placeholder="Type here (e.g. pa, ca, lo) — live dropdown opens as you type...",
-                accept_new_options=True,
-                label_visibility="collapsed",
-                key="on_type_dropdown"
-            )
-        else:
-            selected_med = st.selectbox(
-                "🔎 Medicine Name:",
-                options=MEDICINE_LIST,
-                index=None,
-                placeholder="Type here (e.g. pa, ca, lo) — live dropdown opens as you type...",
-                label_visibility="collapsed",
-                key="on_type_dropdown"
-            )
+        selected_med = st.selectbox(
+            "🔎 Medicine Name:",
+            options=SEARCH_OPTIONS,
+            index=0,
+            format_func=lambda x: "Click and type medicine name (e.g. pa, cap, los)..." if x == "" else x,
+            label_visibility="collapsed",
+            key="on_type_dropdown"
+        )
 
     with col_btn:
         search_clicked = st.button("🔎 Search", type="primary", use_container_width=True)
 
     if search_clicked:
-        if not selected_med or not str(selected_med).strip():
-            st.warning("Please type and pick a medicine from the dropdown list first.")
+        if not selected_med or selected_med == "":
+            st.warning("Please type and select a medicine from the dropdown list first.")
         else:
-            q = str(selected_med).strip()
+            q = selected_med.strip()
             lookup_name = "Paracetamol" if q.lower() == "panadol" else q
 
             with st.spinner(f"Fetching SMILES & chemical data for '{q}'..."):
                 try:
-                    if lookup_name.isdigit():
-                        compounds = [pcp.Compound.from_cid(int(lookup_name))]
-                    else:
-                        compounds = pcp.get_compounds(lookup_name, "name")
-
+                    compounds = pcp.get_compounds(lookup_name, "name")
                     if compounds:
                         comp = compounds[0]
                         cid = comp.cid or "N/A"
@@ -206,6 +201,9 @@ if selected_menu == "🔍 Compound Search":
                 st.session_state.history_compounds = []
                 st.rerun()
 
+# ==========================================
+# MODULE 2: AUTODOCK VINA
+# ==========================================
 elif selected_menu == "🧬 AutoDock Vina":
     st.subheader("🧬 AutoDock Vina — Online Molecular Docking")
     st.write("Perform online molecular docking using the official Scripps AutoDock Vina.")
@@ -259,6 +257,9 @@ elif selected_menu == "🧬 AutoDock Vina":
         else:
             st.warning("Please upload both Receptor and Ligand files to proceed.")
 
+# ==========================================
+# MODULE 3: SWISSADME
+# ==========================================
 elif selected_menu == "💊 SwissADME":
     st.subheader("💊 SwissADME — Pharmacokinetics, Drug-Likeness & Medicinal Chemistry")
     st.caption("Powered by RDKit using official SwissADME / BOILED-Egg physicochemical thresholds.")
@@ -423,10 +424,13 @@ elif selected_menu == "💊 SwissADME":
                     ax.legend(loc="upper right")
                     st.pyplot(fig)
 
+# ==========================================
+# MODULE 4: USER GUIDE
+# ==========================================
 elif selected_menu == "📖 User Guide":
     st.subheader("📖 How to Use This Platform")
     st.markdown("""
-    - **🔍 Compound Search:** Click the dropdown box and start typing (`pa`, `ca`, `lo`) — live suggestions open right inside the dropdown on every keystroke. Pick one and click **Search**.
+    - **🔍 Compound Search:** Click the dropdown box and start typing (`pa`, `ca`, `lo`) — matching medicines filter live inside the dropdown. Pick one and click **Search**.
     - **🧬 AutoDock Vina:** Upload your `.pdbqt` receptor and ligand files, set the Grid Box coordinates (`Center` & `Size`), and click **Start Docking** to download your docked poses.
     - **💊 SwissADME:** Enter SMILES strings (one per line) or load them from Compound Search, then click **Run!** to get 2D structures, Lipinski/Ghose/Veber/Egan/Muegge drug-likeness rules, PAINS/Brenk alerts, and the BOILED-Egg plot.
     """)
