@@ -1,6 +1,25 @@
 import streamlit as st
 from vina import Vina
 
+# --- YAHAN PASTE KIYA HAI (@st.cache_data) ---
+@st.cache_data(ttl=3600, max_entries=20)
+def run_vina_docking(receptor_bytes, ligand_bytes, cx, cy, cz, sx, sy, sz, exhaustiveness):
+    with open("receptor.pdbqt", "wb") as f:
+        f.write(receptor_bytes)
+    with open("ligand.pdbqt", "wb") as f:
+        f.write(ligand_bytes)
+
+    v = Vina(sf_name='vina')
+    v.set_receptor('receptor.pdbqt')
+    v.set_ligand_from_file('ligand.pdbqt')
+    v.compute_vina_maps(center=[cx, cy, cz], box_size=[sx, sy, sz])
+    v.dock(exhaustiveness=exhaustiveness, n_poses=9)
+    v.write_poses('output_poses.pdbqt', n_poses=9, overwrite=True)
+
+    with open("output_poses.pdbqt", "rb") as f:
+        return f.read()
+# ----------------------------------------------
+
 # ==========================================
 # MODULE 2: AUTODOCK VINA WEB APP
 # ==========================================
@@ -33,36 +52,23 @@ if st.button("🚀 Start Docking", type="primary"):
     if receptor_file and ligand_file:
         with st.spinner("Docking in progress... Please wait a moment..."):
             try:
-                # Save uploaded files temporarily
-                with open("receptor.pdbqt", "wb") as f:
-                    f.write(receptor_file.getbuffer())
-                with open("ligand.pdbqt", "wb") as f:
-                    f.write(ligand_file.getbuffer())
-
-                # Initialize AutoDock Vina Engine
-                v = Vina(sf_name='vina')
-                v.set_receptor('receptor.pdbqt')
-                v.set_ligand_from_file('ligand.pdbqt')
-
-                # Setup Grid Box Maps
-                v.compute_vina_maps(center=[cx, cy, cz], box_size=[sx, sy, sz])
-
-                # Execute Docking
-                v.dock(exhaustiveness=exhaustiveness, n_poses=9)
-
-                # Save Poses to File
-                v.write_poses('output_poses.pdbqt', n_poses=9, overwrite=True)
+                # Yahan upar wala cached function call kiya hai:
+                poses_data = run_vina_docking(
+                    receptor_file.getvalue(),
+                    ligand_file.getvalue(),
+                    cx, cy, cz, sx, sy, sz,
+                    exhaustiveness
+                )
 
                 st.success("🎉 Docking Completed Successfully!")
 
                 # Download Button for Results
-                with open("output_poses.pdbqt", "rb") as f:
-                    st.download_button(
-                        label="📥 Download Docking Results (.pdbqt)",
-                        data=f,
-                        file_name="docking_results.pdbqt",
-                        mime="text/plain"
-                    )
+                st.download_button(
+                    label="📥 Download Docking Results (.pdbqt)",
+                    data=poses_data,
+                    file_name="docking_results.pdbqt",
+                    mime="text/plain"
+                )
             except Exception as e:
                 st.error(f"An error occurred: {str(e)}")
     else:
