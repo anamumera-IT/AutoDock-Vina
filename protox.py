@@ -235,29 +235,42 @@ def select_all_checks():
 def clear_all_checks():
     for ep in ALL_ENDPOINTS: st.session_state[f"chk_{ep}"] = False
 
-# --- AUTO-SEARCH MEDICINE NAME (SAME AS COMPOUND SEARCH) ---
+def clear_protox_inputs():
+    st.session_state.smiles_value = ""
+    st.session_state["protox_med_dropdown"] = None
+    st.session_state["protox_last_searched"] = None
+    st.session_state["protox_smiles_text"] = ""
+    gc.collect()
+
+# --- AUTO-SEARCH MEDICINE NAME + CLEAR BUTTON (SAME AS COMPOUND SEARCH) ---
 st.markdown("#### 🔍 Search Medicine Name or Enter Canonical SMILES")
 st.caption("Don't know the SMILES? Start typing a medicine name below (e.g., 'Aspirin', 'Losartan', 'Tamoxifen') to auto-fill its SMILES.")
 
-try:
-    selected_med = st.selectbox(
-        "🔎 Medicine Name:",
-        options=PROTOX_MEDICINES,
-        index=None,
-        placeholder="Type medicine name (e.g. Aspirin, Losartan, Tamoxifen) and select or press Enter...",
-        label_visibility="collapsed",
-        accept_new_options=True,
-        key="protox_med_dropdown"
-    )
-except TypeError:
-    selected_med = st.selectbox(
-        "🔎 Medicine Name:",
-        options=PROTOX_MEDICINES,
-        index=None,
-        placeholder="Type medicine name (e.g. Aspirin, Losartan, Tamoxifen) and select...",
-        label_visibility="collapsed",
-        key="protox_med_dropdown"
-    )
+col_box, col_clr = st.columns([5.0, 1.0])
+
+with col_box:
+    try:
+        selected_med = st.selectbox(
+            "🔎 Medicine Name:",
+            options=PROTOX_MEDICINES,
+            index=None,
+            placeholder="Type medicine name (e.g. Aspirin, Losartan, Tamoxifen) and select or press Enter...",
+            label_visibility="collapsed",
+            accept_new_options=True,
+            key="protox_med_dropdown"
+        )
+    except TypeError:
+        selected_med = st.selectbox(
+            "🔎 Medicine Name:",
+            options=PROTOX_MEDICINES,
+            index=None,
+            placeholder="Type medicine name (e.g. Aspirin, Losartan, Tamoxifen) and select...",
+            label_visibility="collapsed",
+            key="protox_med_dropdown"
+        )
+
+with col_clr:
+    st.button("🧹 Clear", on_click=clear_protox_inputs, use_container_width=True)
 
 if selected_med and selected_med != st.session_state.protox_last_searched:
     q = selected_med.strip()
@@ -266,11 +279,17 @@ if selected_med and selected_med != st.session_state.protox_last_searched:
         found_smiles, cid = search_pubchem_medicine(q)
     if found_smiles:
         st.session_state.smiles_value = found_smiles
+        st.session_state["protox_smiles_text"] = found_smiles
         st.success(f"✅ `{q}` SMILES loaded! (PubChem CID: {cid})")
     else:
         st.error(f"❌ No SMILES found for `{q}`.")
 
-smiles_input = st.text_input("Canonical SMILES:", value=st.session_state.smiles_value, placeholder="Paste Canonical SMILES here or search medicine name above...")
+smiles_input = st.text_input(
+    "Canonical SMILES:",
+    value=st.session_state.smiles_value,
+    placeholder="Paste Canonical SMILES here or search medicine name above...",
+    key="protox_smiles_text"
+)
 st.session_state.smiles_value = smiles_input
 
 with st.container(border=True):
