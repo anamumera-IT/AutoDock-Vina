@@ -5,6 +5,19 @@ import matplotlib.patches as patches
 from rdkit import Chem
 from rdkit.Chem import Descriptors, Lipinski, Crippen, Draw, FilterCatalog
 
+# --- YAHAN PASTE KIYA HAI (@st.cache_resource) ---
+@st.cache_resource
+def get_filter_catalogs():
+    params_pains = FilterCatalog.FilterCatalogParams()
+    params_pains.AddCatalog(FilterCatalog.FilterCatalogParams.FilterCatalogs.PAINS)
+    catalog_pains = FilterCatalog.FilterCatalog(params_pains)
+
+    params_brenk = FilterCatalog.FilterCatalogParams()
+    params_brenk.AddCatalog(FilterCatalog.FilterCatalogParams.FilterCatalogs.BRENK)
+    catalog_brenk = FilterCatalog.FilterCatalog(params_brenk)
+    return catalog_pains, catalog_brenk
+# --------------------------------------------------
+
 # ==========================================
 # MODULE 3: SWISSADME (EXACT MODELS & UI)
 # ==========================================
@@ -45,14 +58,8 @@ if run_clicked:
     if not lines:
         st.warning("Please enter at least one SMILES string or click 'Fill with an example'.")
     else:
-        # Initialize PAINS & Brenk Filter Catalogs (same as SwissADME)
-        params_pains = FilterCatalog.FilterCatalogParams()
-        params_pains.AddCatalog(FilterCatalog.FilterCatalogParams.FilterCatalogs.PAINS)
-        catalog_pains = FilterCatalog.FilterCatalog(params_pains)
-
-        params_brenk = FilterCatalog.FilterCatalogParams()
-        params_brenk.AddCatalog(FilterCatalog.FilterCatalogParams.FilterCatalogs.BRENK)
-        catalog_brenk = FilterCatalog.FilterCatalog(params_brenk)
+        # Yahan upar wala cached function call kiya hai:
+        catalog_pains, catalog_brenk = get_filter_catalogs()
 
         results = []
         valid_mols = []
