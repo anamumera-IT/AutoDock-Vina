@@ -1,3 +1,4 @@
+import os
 import streamlit as st
 
 # Page configuration (hamesha sab se pehle)
@@ -8,12 +9,23 @@ st.set_page_config(
 )
 
 # ==========================================
+# PLACEHOLDER FOR NOT-YET-UPLOADED FILES
+# ==========================================
+def missing_page(file_name):
+    def _render():
+        st.warning(f"⚠️ `{file_name}` abhi tak GitHub repository mein upload nahi hui hai.")
+        st.info(f"Apne repo ke root folder (jahan `app.py` hai) mein `{file_name}` upload karein, yeh tab khud chalne lagega.")
+    return _render
+
+def get_page(file_name, title, icon):
+    if os.path.exists(file_name):
+        return st.Page(file_name, title=title, icon=icon)
+    return st.Page(missing_page(file_name), title=title, icon=icon, url_path=file_name.replace(".py", ""))
+
+# ==========================================
 # HOME PAGE CONTENT FUNCTION
 # ==========================================
 def home_page():
-    from header import render_header
-    render_header("🏠 Home")
-
     st.markdown("### 👋 Welcome to the Computational Drug Discovery Suite")
     st.write(
         "This integrated bioinformatics platform streamlines structure-based and ligand-based drug design. "
@@ -37,7 +49,7 @@ def home_page():
         </div>
         """, unsafe_allow_html=True)
         if st.button("Open Compound Search ➔", use_container_width=True):
-            st.switch_page("compound_search.py")
+            st.switch_page(p_search)
 
     with col2:
         st.markdown("""
@@ -50,7 +62,7 @@ def home_page():
         </div>
         """, unsafe_allow_html=True)
         if st.button("Open AutoDock Vina ➔", use_container_width=True):
-            st.switch_page("autodock_vina.py")
+            st.switch_page(p_vina)
 
     with col3:
         st.markdown("""
@@ -63,7 +75,7 @@ def home_page():
         </div>
         """, unsafe_allow_html=True)
         if st.button("Open SwissADME ➔", use_container_width=True):
-            st.switch_page("swissadme.py")
+            st.switch_page(p_adme)
 
     st.markdown("---")
 
@@ -79,15 +91,55 @@ def home_page():
 # ==========================================
 # REGISTER ALL PAGES (IMPORTANT FOR ROUTING)
 # ==========================================
+p_home = st.Page(home_page, title="Home", icon="🏠", default=True)
+p_search = get_page("compound_search.py", "Compound Search", "🔍")
+p_vina = get_page("autodock_vina.py", "AutoDock Vina", "🧬")
+p_adme = get_page("swissadme.py", "SwissADME", "💊")
+p_guide = get_page("user_guide.py", "User Guide", "📖")
+
 pg = st.navigation(
-    [
-        st.Page(home_page, title="Home", icon="🏠", default=True),
-        st.Page("compound_search.py", title="Compound Search", icon="🔍"),
-        st.Page("autodock_vina.py", title="AutoDock Vina", icon="🧬"),
-        st.Page("swissadme.py", title="SwissADME", icon="💊"),
-        st.Page("user_guide.py", title="User Guide", icon="📖"),
-    ],
-    position="hidden"  # Default sidebar ko chhupa kar hamara apna top header dikhayega
+    [p_home, p_search, p_vina, p_adme, p_guide],
+    position="hidden"
 )
 
+# ==========================================
+# TOP HEADER & NAVIGATION MENU (HAR PAGE PAR DIKHEGA)
+# ==========================================
+st.markdown("""
+    <style>
+    .top-header {
+        background: linear-gradient(90deg, #1e3c72 0%, #2a5298 100%);
+        padding: 18px 25px;
+        border-radius: 10px;
+        color: white;
+        margin-bottom: 15px;
+    }
+    .top-header h1 { margin: 0; font-size: 28px; color: white; }
+    .top-header p { margin: 4px 0 0 0; font-size: 14px; opacity: 0.9; }
+    </style>
+    <div class="top-header">
+        <h1>🧬 Molecular Docking & Drug Discovery Portal</h1>
+        <p>Select a module from the top menu to extract SMILES, run AutoDock Vina, or perform SwissADME analysis</p>
+    </div>
+""", unsafe_allow_html=True)
+
+menu_items = [
+    ("🏠 Home", p_home),
+    ("🔍 Compound Search", p_search),
+    ("🧬 AutoDock Vina", p_vina),
+    ("💊 SwissADME", p_adme),
+    ("📖 User Guide", p_guide),
+]
+
+cols = st.columns(len(menu_items))
+for idx, (label, target_page) in enumerate(menu_items):
+    with cols[idx]:
+        btn_type = "primary" if pg == target_page else "secondary"
+        if st.button(label, type=btn_type, use_container_width=True):
+            if pg != target_page:
+                st.switch_page(target_page)
+
+st.divider()
+
+# Run active page
 pg.run()
