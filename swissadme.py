@@ -1,85 +1,9 @@
-import os
 import pandas as pd
 import streamlit as st
 import matplotlib.pyplot as plt
 import matplotlib.patches as patches
 from rdkit import Chem
 from rdkit.Chem import Descriptors, Lipinski, Crippen, Draw, FilterCatalog
-
-# ==========================================
-# TOP HEADER, PAGE PADDING & NAVIGATION BAR
-# ==========================================
-st.markdown("""
-    <style>
-    /* Default sidebar hide karein */
-    [data-testid="stSidebar"] { display: none; }
-    [data-testid="collapsedControl"] { display: none; }
-
-    /* Page ki top aur side padding set karein taake upar se kuch na kate */
-    .block-container {
-        padding-top: 2.5rem !important;
-        padding-bottom: 2rem !important;
-        padding-left: 2rem !important;
-        padding-right: 2rem !important;
-        max-width: 100% !important;
-    }
-
-    /* Blue Header Banner */
-    .top-header {
-        background: linear-gradient(90deg, #1e3c72 0%, #2a5298 100%);
-        padding: 20px 28px;
-        border-radius: 12px;
-        color: white;
-        margin-top: 10px;
-        margin-bottom: 18px;
-        box-shadow: 0 4px 10px rgba(0,0,0,0.1);
-    }
-    .top-header h1 {
-        margin: 0 !important;
-        padding: 0 !important;
-        font-size: 26px !important;
-        color: white !important;
-        line-height: 1.3 !important;
-    }
-    .top-header p {
-        margin: 6px 0 0 0 !important;
-        font-size: 14px !important;
-        color: #e0e8f5 !important;
-    }
-
-    /* Buttons ka text katne se bachane ke liye */
-    div.stButton > button {
-        white-space: nowrap !important;
-        padding: 0.45rem 0.6rem !important;
-        font-size: 14px !important;
-    }
-    </style>
-    <div class="top-header">
-        <h1>🧬 Molecular Docking & Drug Discovery Portal</h1>
-        <p>Select a module from the top menu to extract SMILES, run AutoDock Vina, or perform SwissADME analysis</p>
-    </div>
-""", unsafe_allow_html=True)
-
-menu_items = [
-    ("🏠 Home", "app.py"),
-    ("🔍 Compound Search", "compound_search.py"),
-    ("🧬 AutoDock Vina", "autodock_vina.py"),
-    ("💊 SwissADME", "swissadme.py"),
-    ("📖 User Guide", "user_guide.py"),
-]
-
-cols = st.columns(len(menu_items))
-for idx, (label, file_path) in enumerate(menu_items):
-    with cols[idx]:
-        btn_type = "primary" if label == "💊 SwissADME" else "secondary"
-        if st.button(label, type=btn_type, use_container_width=True, key=f"nav_adme_{idx}"):
-            if label != "💊 SwissADME":
-                if os.path.exists(file_path):
-                    st.switch_page(file_path)
-                else:
-                    st.warning(f"⚠️ `{file_path}` abhi tak upload nahi hui.")
-
-st.divider()
 
 # ==========================================
 # MODULE 3: SWISSADME (EXACT MODELS & UI)
