@@ -1,4 +1,5 @@
 import gc
+import io
 import socket
 import streamlit as st
 import pandas as pd
@@ -11,7 +12,7 @@ from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 socket.setdefaulttimeout(15)
 
 # ==========================================
-# 1. CATEGORIES
+# 1. CATEGORIES & SHARED MEDICINE LIST
 # ==========================================
 TOXICITY_CATEGORIES = {
     "Organ Toxicity": ["Hepatotoxicity", "Neurotoxicity", "Nephrotoxicity", "Respiratory toxicity", "Cardiotoxicity"],
@@ -24,13 +25,79 @@ TOXICITY_CATEGORIES = {
 
 ALL_ENDPOINTS = [ep for eps in TOXICITY_CATEGORIES.values() for ep in eps]
 
+@st.cache_resource
+def get_protox_medicine_list():
+    return sorted(list(set([
+        "Abacavir", "Acarbose", "Acebutolol", "Acetaminophen", "Acetazolamide", "Acetylsalicylic acid",
+        "Acyclovir", "Adapalene", "Adenosine", "Albendazole", "Albuterol", "Alendronate", "Alfuzosin",
+        "Allopurinol", "Alprazolam", "Amantadine", "Ambrisentan", "Amikacin", "Amiloride", "Amiodarone",
+        "Amitriptyline", "Amlodipine", "Amoxicillin", "Ampicillin", "Anastrozole", "Apixaban",
+        "Aripiprazole", "Ascorbic acid", "Aspirin", "Atenolol", "Atomoxetine", "Atorvastatin", "Atropine",
+        "Azathioprine", "Azithromycin", "Baclofen", "Benazepril", "Benzocaine", "Betahistine",
+        "Betamethasone", "Betaxolol", "Bisacodyl", "Bisoprolol", "Bosentan", "Brimonidine",
+        "Bromocriptine", "Budesonide", "Bumetanide", "Bupivacaine", "Buprenorphine", "Bupropion",
+        "Buspirone", "Caffeine", "Calcitriol", "Candesartan", "Capecitabine", "Captopril",
+        "Carbamazepine", "Carbidopa", "Carbimazole", "Carboplatin", "Carvedilol", "Cefaclor",
+        "Cefadroxil", "Cefazolin", "Cefdinir", "Cefepime", "Cefixime", "Cefotaxime", "Ceftazidime",
+        "Ceftriaxone", "Cefuroxime", "Celecoxib", "Cephalexin", "Cetirizine", "Chloramphenicol",
+        "Chlordiazepoxide", "Chloroquine", "Chlorpheniramine", "Chlorpromazine", "Chlorthalidone",
+        "Cimetidine", "Ciprofloxacin", "Cisplatin", "Citalopram", "Clarithromycin", "Clindamycin",
+        "Clobetasol", "Clomiphene", "Clonazepam", "Clonidine", "Clopidogrel", "Clotrimazole",
+        "Clozapine", "Codeine", "Colchicine", "Cyclobenzaprine", "Cyclophosphamide", "Cyclosporine",
+        "Dabigatran", "Dapagliflozin", "Dapsone", "Dexamethasone", "Dextromethorphan", "Diazepam",
+        "Diclofenac", "Dicyclomine", "Digoxin", "Diltiazem", "Diphenhydramine", "Dipyridamole",
+        "Dobutamine", "Domperidone", "Donepezil", "Dopamine", "Dorzolamide", "Doxazosin",
+        "Doxepin", "Doxorubicin", "Doxycycline", "Duloxetine", "Empagliflozin", "Enalapril",
+        "Epinephrine", "Eplerenone", "Eprosartan", "Erythromycin", "Escitalopram", "Esomeprazole",
+        "Estradiol", "Ethambutol", "Etoricoxib", "Ezetimibe", "Famotidine", "Febuxostat",
+        "Felodipine", "Fenofibrate", "Fentanyl", "Fexofenadine", "Finasteride", "Flecainide",
+        "Fluconazole", "Fluoxetine", "Fluticasone", "Fluvastatin", "Folic acid", "Fosinopril",
+        "Furosemide", "Gabapentin", "Galantamine", "Gemfibrozil", "Gentamicin", "Glimepiride",
+        "Glipizide", "Glyburide", "Haloperidol", "Heparin", "Hydralazine", "Hydrochlorothiazide",
+        "Hydrocortisone", "Hydroxychloroquine", "Hydroxyzine", "Ibuprofen", "Imatinib", "Indapamide",
+        "Indomethacin", "Irbesartan", "Isoniazid", "Isosorbide dinitrate", "Isosorbide mononitrate",
+        "Isotretinoin", "Isradipine", "Itraconazole", "Ivabradine", "Ivermectin", "Ketoconazole",
+        "Ketoprofen", "Ketorolac", "Labetalol", "Lactulose", "Lamivudine", "Lamotrigine",
+        "Lansoprazole", "Latanoprost", "Letrozole", "Levetiracetam", "Levocetirizine", "Levodopa",
+        "Levofloxacin", "Levothyroxine", "Lidocaine", "Linagliptin", "Linezolid", "Lisinopril",
+        "Lithium", "Loperamide", "Loratadine", "Lorazepam", "Losartan", "Lovastatin", "Macitentan",
+        "Mannitol", "Mebendazole", "Meclizine", "Mefenamic acid", "Meloxicam", "Memantine",
+        "Metamizole", "Metformin", "Methadone", "Methimazole", "Methotrexate", "Methyldopa",
+        "Methylphenidate", "Methylprednisolone", "Metoclopramide", "Metolazone", "Metoprolol",
+        "Metronidazole", "Miconazole", "Midazolam", "Minoxidil", "Mirtazapine", "Misoprostol",
+        "Moexipril", "Montelukast", "Morphine", "Moxifloxacin", "Nabumetone", "Nadolol", "Naloxone",
+        "Naltrexone", "Naproxen", "Nebivolol", "Neomycin", "Niacin", "Nicardipine", "Nicotine",
+        "Nifedipine", "Nimodipine", "Nisoldipine", "Nitrofurantoin", "Nitroglycerin", "Nitroprusside",
+        "Norepinephrine", "Norfloxacin", "Nortriptyline", "Nystatin", "Ofloxacin", "Olanzapine",
+        "Olmesartan", "Omeprazole", "Ondansetron", "Orlistat", "Oseltamivir", "Oxybutynin",
+        "Oxycodone", "Oxymetazoline", "Paclitaxel", "Palbociclib", "Paliperidone", "Panadol",
+        "Pantoprazole", "Papaverine", "Paracetamol", "Paroxetine", "Penicillin G", "Penicillin V",
+        "Pentoxifylline", "Perindopril", "Phenobarbital", "Phenylephrine", "Phenytoin", "Pilocarpine",
+        "Pindolol", "Pioglitazone", "Piroxicam", "Pitavastatin", "Pravastatin", "Prazosin",
+        "Prednisolone", "Prednisone", "Pregabalin", "Primidone", "Probenecid", "Procainamide",
+        "Progesterone", "Promethazine", "Propafenone", "Propranolol", "Pseudoephedrine",
+        "Quetiapine", "Quinapril", "Quinidine", "Quinine", "Rabeprazole", "Ramipril", "Ranitidine",
+        "Ranolazine", "Reserpine", "Ribavirin", "Rifampin", "Risperidone", "Rivaroxaban",
+        "Rosiglitazone", "Rosuvastatin", "Sacubitril", "Salbutamol", "Salicylic acid", "Salmeterol",
+        "Sertraline", "Sildenafil", "Simvastatin", "Sitagliptin", "Sodium nitroprusside", "Sotalol",
+        "Spironolactone", "Sucralfate", "Sulfamethoxazole", "Sulfasalazine", "Sumatriptan",
+        "Tacrolimus", "Tadalafil", "Tamoxifen", "Tamsulosin", "Telmisartan", "Terazosin",
+        "Terbinafine", "Testosterone", "Tetracycline", "Theophylline", "Thiamine", "Timolol",
+        "Tizanidine", "Topiramate", "Torsemide", "Tramadol", "Trandolapril", "Tranexamic acid",
+        "Trazodone", "Tretinoin", "Triamcinolone", "Triamterene", "Trimethoprim", "Valacyclovir",
+        "Valproic acid", "Valsartan", "Vancomycin", "Venlafaxine", "Verapamil", "Warfarin", "Zolpidem"
+    ])))
+
+PROTOX_MEDICINES = get_protox_medicine_list()
+
 # ==========================================
 # 2. CHEMISTRY & PUBCHEM UTILITY FUNCTIONS
 # ==========================================
 @st.cache_data(ttl=3600, max_entries=50, show_spinner=False)
 def search_pubchem_medicine(name: str):
     try:
-        compounds = pcp.get_compounds(name.strip(), "name")
+        lookup = "Paracetamol" if name.strip().lower() == "panadol" else name.strip()
+        compounds = pcp.get_compounds(lookup, "name")
         if compounds:
             comp = compounds[0]
             smiles = getattr(comp, "canonical_smiles", None) or getattr(comp, "connectivity_smiles", None) or getattr(comp, "isomeric_smiles", None)
@@ -56,7 +123,6 @@ def get_molecule_image_bytes(smiles: str):
     mol = validate_smiles(smiles)
     if mol is None:
         return None
-    import io
     img = Draw.MolToImage(mol, size=(300, 300))
     buf = io.BytesIO()
     img.save(buf, format="PNG")
@@ -149,7 +215,9 @@ engine = load_engine_v3()
 # 4. SESSION STATE & MAIN SCREEN UI
 # ==========================================
 if "smiles_value" not in st.session_state:
-    st.session_state.smiles_value = "CC(=O)OC1=CC=CC=C1C(=O)O"
+    st.session_state.smiles_value = ""
+if "protox_last_searched" not in st.session_state:
+    st.session_state.protox_last_searched = None
 
 if "tox_smiles_box" in st.session_state and st.session_state.tox_smiles_box:
     incoming = st.session_state.tox_smiles_box.strip().splitlines()[0].split()[0]
@@ -167,33 +235,42 @@ def select_all_checks():
 def clear_all_checks():
     for ep in ALL_ENDPOINTS: st.session_state[f"chk_{ep}"] = False
 
-st.markdown("#### 🔍 Search Compound or Load Example")
-s_col1, s_col2, s_col3 = st.columns([2.5, 1.2, 2.0])
+# --- AUTO-SEARCH MEDICINE NAME (SAME AS COMPOUND SEARCH) ---
+st.markdown("#### 🔍 Search Medicine Name or Enter Canonical SMILES")
+st.caption("Don't know the SMILES? Start typing a medicine name below (e.g., 'Aspirin', 'Losartan', 'Tamoxifen') to auto-fill its SMILES.")
 
-with s_col1:
-    med_query = st.text_input("PubChem Medicine Name:", placeholder="e.g., Tamoxifen, Metformin, Ibuprofen", label_visibility="collapsed")
-with s_col2:
-    if st.button("🔍 Fetch from PubChem", use_container_width=True):
-        if med_query.strip():
-            with st.spinner("Searching PubChem..."):
-                found_smiles, cid = search_pubchem_medicine(med_query)
-            if found_smiles:
-                st.session_state.smiles_value = found_smiles
-                st.success(f"Found! CID: {cid}")
-            else:
-                st.error("No matching SMILES found.")
-with s_col3:
-    examples = {
-        "Quick Example Molecules...": "", "Aspirin": "CC(=O)OC1=CC=CC=C1C(=O)O",
-        "Tamoxifen": "CCC(=C(C1=CC=CC=C1)C2=CC=C(C=C2)OCCN(C)C)C3=CC=CC=C3",
-        "Caffeine": "CN1C=NC2=C1C(=O)N(C(=O)N2C)C", "Paracetamol": "CC(=O)NC1=CC=C(O)C=C1",
-        "Losartan": "CCCCC1=NC(=C(N1CC2=CC=C(C=C2)C3=CC=CC=C3C4=NNN=N4)CO)Cl"
-    }
-    selected_example = st.selectbox("Examples:", list(examples.keys()), label_visibility="collapsed")
-    if selected_example != "Quick Example Molecules...":
-        st.session_state.smiles_value = examples[selected_example]
+try:
+    selected_med = st.selectbox(
+        "🔎 Medicine Name:",
+        options=PROTOX_MEDICINES,
+        index=None,
+        placeholder="Type medicine name (e.g. Aspirin, Losartan, Tamoxifen) and select or press Enter...",
+        label_visibility="collapsed",
+        accept_new_options=True,
+        key="protox_med_dropdown"
+    )
+except TypeError:
+    selected_med = st.selectbox(
+        "🔎 Medicine Name:",
+        options=PROTOX_MEDICINES,
+        index=None,
+        placeholder="Type medicine name (e.g. Aspirin, Losartan, Tamoxifen) and select...",
+        label_visibility="collapsed",
+        key="protox_med_dropdown"
+    )
 
-smiles_input = st.text_input("Canonical SMILES:", value=st.session_state.smiles_value)
+if selected_med and selected_med != st.session_state.protox_last_searched:
+    q = selected_med.strip()
+    st.session_state.protox_last_searched = selected_med
+    with st.spinner(f"Fetching SMILES for '{q}'..."):
+        found_smiles, cid = search_pubchem_medicine(q)
+    if found_smiles:
+        st.session_state.smiles_value = found_smiles
+        st.success(f"✅ `{q}` SMILES loaded! (PubChem CID: {cid})")
+    else:
+        st.error(f"❌ No SMILES found for `{q}`.")
+
+smiles_input = st.text_input("Canonical SMILES:", value=st.session_state.smiles_value, placeholder="Paste Canonical SMILES here or search medicine name above...")
 st.session_state.smiles_value = smiles_input
 
 with st.container(border=True):
@@ -216,7 +293,7 @@ selected_endpoints = [ep for ep in ALL_ENDPOINTS if st.session_state.get(f"chk_{
 if st.button("🚀 Start Tox-Prediction", type="primary"):
     mol = validate_smiles(smiles_input)
     if mol is None:
-        st.error("❌ Invalid SMILES string! Please enter a valid chemical structure.")
+        st.error("❌ Invalid SMILES string! Please enter a valid chemical structure or search a medicine name above.")
     elif not selected_endpoints:
         st.warning("⚠️ Please select at least one toxicity endpoint.")
     else:
