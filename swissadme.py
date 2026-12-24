@@ -1,3 +1,5 @@
+import gc
+import io
 import pandas as pd
 import streamlit as st
 import matplotlib.pyplot as plt
@@ -5,7 +7,7 @@ import matplotlib.patches as patches
 from rdkit import Chem
 from rdkit.Chem import Descriptors, Lipinski, Crippen, Draw, FilterCatalog
 
-# --- YAHAN PASTE KIYA HAI (@st.cache_resource) ---
+# --- SHARED FILTER CATALOGS (@st.cache_resource) ---
 @st.cache_resource
 def get_filter_catalogs():
     params_pains = FilterCatalog.FilterCatalogParams()
@@ -16,7 +18,106 @@ def get_filter_catalogs():
     params_brenk.AddCatalog(FilterCatalog.FilterCatalogParams.FilterCatalogs.BRENK)
     catalog_brenk = FilterCatalog.FilterCatalog(params_brenk)
     return catalog_pains, catalog_brenk
-# --------------------------------------------------
+
+# --- BOUNDED DATA CACHE FOR ADME & 2D IMAGES (@st.cache_data) ---
+@st.cache_data(ttl=3600, max_entries=30, show_spinner=False)
+def compute_swissadme_batch(lines_tuple):
+    catalog_pains, catalog_brenk = get_filter_catalogs()
+    results = []
+    valid_mols_data = []
+    invalid_smiles = []
+
+    for idx, line in enumerate(lines_tuple, start=1):
+        parts = line.split(maxsplit=1)
+        smi = parts[0]
+        mol_name = parts[1] if len(parts) > 1 else f"Molecule {idx}"
+
+        mol = Chem.MolFromSmiles(smi)
+        if mol is None:
+            invalid_smiles.append(smi)
+            continue
+
+        # 1. Physicochemical Properties
+        formula = Chem.rdMolDescriptors.CalcMolFormula(mol)
+        mw = round(Descriptors.MolWt(mol), 2)
+        heavy_atoms = mol.GetNumHeavyAtoms()
+        rot_bonds = Lipinski.NumRotatableBonds(mol)
+        hba = Lipinski.NumHAcceptors(mol)
+        hbd = Lipinski.NumHDonors(mol)
+        mr = round(Crippen.MolMR(mol), 2)
+        tpsa = round(Descriptors.TPSA(mol), 2)
+
+        # 2. Lipophilicity (WLOGP - Wildman & Crippen used in BOILED-Egg)
+        wlogp = round(Crippen.MolLogP(mol), 2)
+
+        # 3. Pharmacokinetics (Official BOILED-Egg Ellipse Rules)
+        gi_high = (tpsa < 142.0) and (-2.3 <= wlogp <= 6.8)
+        bbb_yes = (tpsa < 79.0) and (0.4 <= wlogp <= 6.0)
+
+        gi_absorption = "High" if gi_high else "Low"
+        bbb_permeant = "Yes" if bbb_yes else "No"
+
+        # 4. Drug-Likeness Rules (Exact SwissADME Criteria)
+        lipinski_v = sum([mw > 500, wlogp > 4.15, hba > 10, hbd > 5])
+        lipinski_res = f"Yes ({lipinski_v} violation)" if lipinski_v <= 1 else f"No ({lipinski_v} violations)"
+
+        ghose_ok = (160 <= mw <= 480) and (-0.4 <= wlogp <= 5.6) and (40 <= mr <= 130) and (20 <= mol.GetNumAtoms() <= 70)
+        veber_ok = (rot_bonds <= 10) and (tpsa <= 140)
+        egan_ok = (wlogp <= 5.88) and (tpsa <= 131.6)
+        muegge_ok = (200 <= mw <= 600) and (-2 <= wlogp <= 5) and (tpsa <= 150) and (rot_bonds <= 15) and (hba <= 10) and (hbd <= 5)
+
+        # Abbott Bioavailability Score
+        if lipinski_v > 1:
+            bio_score = 0.17
+        elif tpsa <= 75:
+            bio_score = 0.85
+        elif tpsa <= 150:
+            bio_score = 0.55
+        else:
+            bio_score = 0.11
+
+        # 5. Medicinal Chemistry (PAINS & Brenk Alerts)
+        pains_match = catalog_pains.GetFirstMatch(mol)
+        pains_alert = f"1 alert: {pains_match.GetDescription()}" if pains_match else "0 alert"
+
+        brenk_match = catalog_brenk.GetFirstMatch(mol)
+        brenk_alert = f"1 alert: {brenk_match.GetDescription()}" if brenk_match else "0 alert"
+
+        # Render 2D PNG bytes cleanly and release PIL/RDKit memory immediately
+        img = Draw.MolToImage(mol, size=(240, 180))
+        buf = io.BytesIO()
+        img.save(buf, format="PNG")
+        img_bytes = buf.getvalue()
+        img.close()
+        del mol
+
+        valid_mols_data.append((mol_name, img_bytes, tpsa, wlogp))
+        results.append({
+            "Molecule": mol_name,
+            "Formula": formula,
+            "MW (g/mol)": mw,
+            "Heavy Atoms": heavy_atoms,
+            "Rotatable Bonds": rot_bonds,
+            "H-Bond Acceptors": hba,
+            "H-Bond Donors": hbd,
+            "Molar Refractivity": mr,
+            "TPSA (Å²)": tpsa,
+            "WLOGP": wlogp,
+            "GI Absorption": gi_absorption,
+            "BBB Permeant": bbb_permeant,
+            "Lipinski": lipinski_res,
+            "Ghose": "Yes" if ghose_ok else "No",
+            "Veber": "Yes" if veber_ok else "No",
+            "Egan": "Yes" if egan_ok else "No",
+            "Muegge": "Yes" if muegge_ok else "No",
+            "Bioavailability Score": bio_score,
+            "PAINS": pains_alert,
+            "Brenk": brenk_alert,
+            "SMILES": smi
+        })
+
+    gc.collect()
+    return results, valid_mols_data, invalid_smiles
 
 # ==========================================
 # MODULE 3: SWISSADME (EXACT MODELS & UI)
@@ -43,6 +144,7 @@ with b_col1:
 with b_col2:
     if st.button("🧹 Clear"):
         st.session_state.smiles_box = ""
+        gc.collect()
         st.rerun()
 with b_col3:
     run_clicked = st.button("🔴 Run!", type="primary")
@@ -58,92 +160,15 @@ if run_clicked:
     if not lines:
         st.warning("Please enter at least one SMILES string or click 'Fill with an example'.")
     else:
-        # Yahan upar wala cached function call kiya hai:
-        catalog_pains, catalog_brenk = get_filter_catalogs()
+        # Cap batch to 25 molecules per run to prevent Streamlit Cloud 1 GB RAM OOM crash
+        if len(lines) > 25:
+            st.warning("⚠️ Showing first 25 molecules to prevent server memory overload.")
+            lines = lines[:25]
 
-        results = []
-        valid_mols = []
+        results, valid_mols, invalid_smiles = compute_swissadme_batch(tuple(lines))
 
-        for idx, line in enumerate(lines, start=1):
-            parts = line.split(maxsplit=1)
-            smi = parts[0]
-            mol_name = parts[1] if len(parts) > 1 else f"Molecule {idx}"
-
-            mol = Chem.MolFromSmiles(smi)
-            if mol is None:
-                st.error(f"❌ Invalid SMILES skipped: `{smi}`")
-                continue
-
-            # 1. Physicochemical Properties
-            formula = Chem.rdMolDescriptors.CalcMolFormula(mol)
-            mw = round(Descriptors.MolWt(mol), 2)
-            heavy_atoms = mol.GetNumHeavyAtoms()
-            rot_bonds = Lipinski.NumRotatableBonds(mol)
-            hba = Lipinski.NumHAcceptors(mol)
-            hbd = Lipinski.NumHDonors(mol)
-            mr = round(Crippen.MolMR(mol), 2)
-            tpsa = round(Descriptors.TPSA(mol), 2)
-
-            # 2. Lipophilicity (WLOGP - Wildman & Crippen used in BOILED-Egg)
-            wlogp = round(Crippen.MolLogP(mol), 2)
-
-            # 3. Pharmacokinetics (Official BOILED-Egg Ellipse Rules)
-            gi_high = (tpsa < 142.0) and (-2.3 <= wlogp <= 6.8)
-            bbb_yes = (tpsa < 79.0) and (0.4 <= wlogp <= 6.0)
-
-            gi_absorption = "High" if gi_high else "Low"
-            bbb_permeant = "Yes" if bbb_yes else "No"
-
-            # 4. Drug-Likeness Rules (Exact SwissADME Criteria)
-            lipinski_v = sum([mw > 500, wlogp > 4.15, hba > 10, hbd > 5])
-            lipinski_res = f"Yes ({lipinski_v} violation)" if lipinski_v <= 1 else f"No ({lipinski_v} violations)"
-
-            ghose_ok = (160 <= mw <= 480) and (-0.4 <= wlogp <= 5.6) and (40 <= mr <= 130) and (20 <= mol.GetNumAtoms() <= 70)
-            veber_ok = (rot_bonds <= 10) and (tpsa <= 140)
-            egan_ok = (wlogp <= 5.88) and (tpsa <= 131.6)
-            muegge_ok = (200 <= mw <= 600) and (-2 <= wlogp <= 5) and (tpsa <= 150) and (rot_bonds <= 15) and (hba <= 10) and (hbd <= 5)
-
-            # Abbott Bioavailability Score
-            if lipinski_v > 1:
-                bio_score = 0.17
-            elif tpsa <= 75:
-                bio_score = 0.85
-            elif tpsa <= 150:
-                bio_score = 0.55
-            else:
-                bio_score = 0.11
-
-            # 5. Medicinal Chemistry (PAINS & Brenk Alerts)
-            pains_match = catalog_pains.GetFirstMatch(mol)
-            pains_alert = f"1 alert: {pains_match.GetDescription()}" if pains_match else "0 alert"
-
-            brenk_match = catalog_brenk.GetFirstMatch(mol)
-            brenk_alert = f"1 alert: {brenk_match.GetDescription()}" if brenk_match else "0 alert"
-
-            valid_mols.append((mol_name, mol, tpsa, wlogp))
-            results.append({
-                "Molecule": mol_name,
-                "Formula": formula,
-                "MW (g/mol)": mw,
-                "Heavy Atoms": heavy_atoms,
-                "Rotatable Bonds": rot_bonds,
-                "H-Bond Acceptors": hba,
-                "H-Bond Donors": hbd,
-                "Molar Refractivity": mr,
-                "TPSA (Å²)": tpsa,
-                "WLOGP": wlogp,
-                "GI Absorption": gi_absorption,
-                "BBB Permeant": bbb_permeant,
-                "Lipinski": lipinski_res,
-                "Ghose": "Yes" if ghose_ok else "No",
-                "Veber": "Yes" if veber_ok else "No",
-                "Egan": "Yes" if egan_ok else "No",
-                "Muegge": "Yes" if muegge_ok else "No",
-                "Bioavailability Score": bio_score,
-                "PAINS": pains_alert,
-                "Brenk": brenk_alert,
-                "SMILES": smi
-            })
+        for bad_smi in invalid_smiles:
+            st.error(f"❌ Invalid SMILES skipped: `{bad_smi}`")
 
         if results:
             df_adme = pd.DataFrame(results)
@@ -152,10 +177,9 @@ if run_clicked:
             # 2D Chemical Structure Cards
             st.markdown("#### 🧪 2D Chemical Structures")
             img_cols = st.columns(min(len(valid_mols), 4))
-            for i, (m_name, m_obj, _, _) in enumerate(valid_mols):
+            for i, (m_name, img_bytes, _, _) in enumerate(valid_mols):
                 with img_cols[i % 4]:
-                    img = Draw.MolToImage(m_obj, size=(240, 180))
-                    st.image(img, caption=m_name, use_container_width=True)
+                    st.image(img_bytes, caption=m_name, use_container_width=True)
 
             # Full SwissADME Data Table
             st.markdown("#### 📊 Complete Physicochemical, Pharmacokinetics & Drug-Likeness Table")
@@ -170,23 +194,28 @@ if run_clicked:
                 mime="text/csv"
             )
 
-            # BOILED-Egg Graphical Plot
+            # BOILED-Egg Graphical Plot (with strict figure cleanup to prevent RAM leak)
             with st.expander("🥚 Show BOILED-Egg Graphical Plot (GI vs. BBB Permeation)", expanded=True):
                 fig, ax = plt.subplots(figsize=(7, 4.5))
-                white_egg = patches.Ellipse((71, 2.25), width=142, height=9.1, facecolor="#f8f9fa", edgecolor="#adb5bd", lw=1.5, label="HIA (GI Absorption)")
-                yellow_yolk = patches.Ellipse((39.5, 3.2), width=79, height=5.6, facecolor="#ffd43b", edgecolor="#fab005", lw=1.5, alpha=0.85, label="BBB Permeant (Yolk)")
-                ax.add_patch(white_egg)
-                ax.add_patch(yellow_yolk)
+                try:
+                    white_egg = patches.Ellipse((71, 2.25), width=142, height=9.1, facecolor="#f8f9fa", edgecolor="#adb5bd", lw=1.5, label="HIA (GI Absorption)")
+                    yellow_yolk = patches.Ellipse((39.5, 3.2), width=79, height=5.6, facecolor="#ffd43b", edgecolor="#fab005", lw=1.5, alpha=0.85, label="BBB Permeant (Yolk)")
+                    ax.add_patch(white_egg)
+                    ax.add_patch(yellow_yolk)
 
-                for m_name, _, t_val, w_val in valid_mols:
-                    ax.scatter(t_val, w_val, s=70, zorder=5, color="#1864ab")
-                    ax.annotate(m_name, (t_val + 2, w_val + 0.15), fontsize=9, fontweight="bold")
+                    for m_name, _, t_val, w_val in valid_mols:
+                        ax.scatter(t_val, w_val, s=70, zorder=5, color="#1864ab")
+                        ax.annotate(m_name, (t_val + 2, w_val + 0.15), fontsize=9, fontweight="bold")
 
-                ax.set_xlim(-10, 180)
-                ax.set_ylim(-4, 9)
-                ax.set_xlabel("TPSA (Å²)")
-                ax.set_ylabel("WLOGP")
-                ax.set_title("BOILED-Egg Predictive Model")
-                ax.grid(True, linestyle="--", alpha=0.4)
-                ax.legend(loc="upper right")
-                st.pyplot(fig)
+                    ax.set_xlim(-10, 180)
+                    ax.set_ylim(-4, 9)
+                    ax.set_xlabel("TPSA (Å²)")
+                    ax.set_ylabel("WLOGP")
+                    ax.set_title("BOILED-Egg Predictive Model")
+                    ax.grid(True, linestyle="--", alpha=0.4)
+                    ax.legend(loc="upper right")
+                    st.pyplot(fig)
+                finally:
+                    plt.close(fig)
+                    plt.close("all")
+                    gc.collect()
