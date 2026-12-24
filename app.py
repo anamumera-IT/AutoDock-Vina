@@ -1,7 +1,6 @@
 import streamlit as st
 
 def render_header(active_page):
-    # Hide default Streamlit sidebar so only our top header menu shows
     st.markdown("""
         <style>
         [data-testid="stSidebar"] { display: none; }
@@ -22,9 +21,9 @@ def render_header(active_page):
         </div>
     """, unsafe_allow_html=True)
 
-    # Top Navigation Buttons
     pages = {
-        "🔍 Compound Search": "app.py",
+        "🏠 Home": "app.py",
+        "🔍 Compound Search": "compound_search.py",
         "🧬 AutoDock Vina": "autodock_vina.py",
         "💊 SwissADME": "swissadme.py",
         "📖 User Guide": "user_guide.py"
