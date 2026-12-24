@@ -1,7 +1,6 @@
 import os
 import streamlit as st
 
-# Page configuration (hamesha sab se pehle)
 st.set_page_config(
     page_title="Molecular Docking & Drug Discovery Portal",
     page_icon="🧬",
@@ -23,73 +22,9 @@ def get_page(file_name, title, icon):
     return st.Page(missing_page(file_name), title=title, icon=icon, url_path=file_name.replace(".py", ""))
 
 # ==========================================
-# HOME PAGE CONTENT FUNCTION
+# HOME PAGE CONTENT
 # ==========================================
 def home_page():
-    # Top Header & Navigation Menu (Sirf Home Page par, kyunki baaki files mein apna header hai)
-    st.markdown("""
-        <style>
-        [data-testid="stSidebar"] { display: none; }
-        [data-testid="collapsedControl"] { display: none; }
-        .block-container {
-            padding-top: 2.5rem !important;
-            padding-bottom: 2rem !important;
-            padding-left: 2rem !important;
-            padding-right: 2rem !important;
-            max-width: 100% !important;
-        }
-        .top-header {
-            background: linear-gradient(90deg, #1e3c72 0%, #2a5298 100%);
-            padding: 20px 28px;
-            border-radius: 12px;
-            color: white;
-            margin-top: 10px;
-            margin-bottom: 18px;
-            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
-        }
-        .top-header h1 {
-            margin: 0 !important;
-            padding: 0 !important;
-            font-size: 26px !important;
-            color: white !important;
-            line-height: 1.3 !important;
-        }
-        .top-header p {
-            margin: 6px 0 0 0 !important;
-            font-size: 14px !important;
-            color: #e0e8f5 !important;
-        }
-        div.stButton > button {
-            white-space: nowrap !important;
-            padding: 0.45rem 0.5rem !important;
-            font-size: 13.5px !important;
-        }
-        </style>
-        <div class="top-header">
-            <h1>🧬 Molecular Docking & Drug Discovery Portal</h1>
-            <p>Select a module from the top menu to extract SMILES, run AutoDock Vina, SwissADME, or ProTox-3.0 analysis</p>
-        </div>
-    """, unsafe_allow_html=True)
-
-    menu_items = [
-        ("🏠 Home", p_home),
-        ("🔍 Compound Search", p_search),
-        ("🧬 AutoDock Vina", p_vina),
-        ("💊 SwissADME", p_adme),
-        ("☠️ ProTox-3.0", p_protox),
-        ("📖 User Guide", p_guide),
-    ]
-
-    cols = st.columns(len(menu_items))
-    for idx, (label, target_page) in enumerate(menu_items):
-        with cols[idx]:
-            btn_type = "primary" if label == "🏠 Home" else "secondary"
-            if st.button(label, type=btn_type, use_container_width=True, key=f"nav_home_{idx}"):
-                if label != "🏠 Home":
-                    st.switch_page(target_page)
-
-    st.divider()
-
     st.markdown("### 👋 Welcome to the Computational Drug Discovery Suite")
     st.write(
         "This integrated bioinformatics platform streamlines structure-based and ligand-based drug design. "
@@ -99,7 +34,6 @@ def home_page():
 
     st.markdown("---")
 
-    # 4 Core Module Cards
     col1, col2, col3, col4 = st.columns(4)
 
     with col1:
@@ -156,7 +90,6 @@ def home_page():
 
     st.markdown("---")
 
-    # Quick Workflow Steps
     st.markdown("#### 🔄 Recommended Drug Discovery Workflow")
     w1, w2, w3, w4 = st.columns(4)
     w1.info("**Step 1:** Search compound & extract SMILES")
@@ -166,7 +99,7 @@ def home_page():
 
 
 # ==========================================
-# REGISTER ALL PAGES (IMPORTANT FOR ROUTING)
+# REGISTER ALL PAGES
 # ==========================================
 p_home = st.Page(home_page, title="Home", icon="🏠", default=True)
 p_search = get_page("compound_search.py", "Compound Search", "🔍")
@@ -179,6 +112,72 @@ pg = st.navigation(
     [p_home, p_search, p_vina, p_adme, p_protox, p_guide],
     position="hidden"
 )
+
+# ==========================================
+# GLOBAL TOP HEADER & MENU (HAR PAGE PAR CHALEGA)
+# ==========================================
+st.markdown("""
+    <style>
+    [data-testid="stSidebar"] { display: none; }
+    [data-testid="collapsedControl"] { display: none; }
+    .block-container {
+        padding-top: 2.5rem !important;
+        padding-bottom: 2rem !important;
+        padding-left: 2rem !important;
+        padding-right: 2rem !important;
+        max-width: 100% !important;
+    }
+    .top-header {
+        background: linear-gradient(90deg, #1e3c72 0%, #2a5298 100%);
+        padding: 20px 28px;
+        border-radius: 12px;
+        color: white;
+        margin-top: 10px;
+        margin-bottom: 18px;
+        box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+    }
+    .top-header h1 {
+        margin: 0 !important;
+        padding: 0 !important;
+        font-size: 26px !important;
+        color: white !important;
+        line-height: 1.3 !important;
+    }
+    .top-header p {
+        margin: 6px 0 0 0 !important;
+        font-size: 14px !important;
+        color: #e0e8f5 !important;
+    }
+    div.stButton > button {
+        white-space: nowrap !important;
+        padding: 0.45rem 0.5rem !important;
+        font-size: 13.5px !important;
+    }
+    </style>
+    <div class="top-header">
+        <h1>🧬 Molecular Docking & Drug Discovery Portal</h1>
+        <p>Select a module from the top menu to extract SMILES, run AutoDock Vina, SwissADME, or ProTox-3.0 analysis</p>
+    </div>
+""", unsafe_allow_html=True)
+
+menu_items = [
+    ("🏠 Home", p_home),
+    ("🔍 Compound Search", p_search),
+    ("🧬 AutoDock Vina", p_vina),
+    ("💊 SwissADME", p_adme),
+    ("☠️ ProTox-3.0", p_protox),
+    ("📖 User Guide", p_guide),
+]
+
+cols = st.columns(len(menu_items))
+for idx, (label, target_page) in enumerate(menu_items):
+    with cols[idx]:
+        btn_type = "primary" if pg == target_page else "secondary"
+        if st.button(label, type=btn_type, use_container_width=True, key=f"global_nav_{idx}"):
+            if pg != target_page:
+                st.switch_page(target_page)
+
+st.divider()
 
 # Run active page
 pg.run()
