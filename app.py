@@ -36,11 +36,19 @@ def home_page():
 
     col1, col2, col3, col4 = st.columns(4)
 
+    card_style = (
+        "background-color:#f0f4f8; padding:20px; border-radius:10px; "
+        "height:235px; display:flex; flex-direction:column; justify-content:flex-start; "
+        "margin-bottom:10px; box-sizing:border-box;"
+    )
+    title_style = "margin-top:0; margin-bottom:10px; font-size:17px; white-space:nowrap;"
+    text_style = "font-size:13.5px; color:#333; line-height:1.5; margin:0;"
+
     with col1:
-        st.markdown("""
-        <div style="background-color:#f0f4f8; padding:20px; border-radius:10px; border-left:5px solid #1e3c72; min-height:220px;">
-            <h4 style="margin-top:0; color:#1e3c72;">🔍 1. Compound Search</h4>
-            <p style="font-size:13.5px; color:#333;">
+        st.markdown(f"""
+        <div style="{card_style} border-left:5px solid #1e3c72;">
+            <h4 style="{title_style} color:#1e3c72;">🔍 1. Compound Search</h4>
+            <p style="{text_style}">
                 Search over 300+ FDA-approved medicines and bioactive compounds directly from PubChem. 
                 Extract Canonical SMILES, Molecular Formula, Molecular Weight, and IUPAC names in one click.
             </p>
@@ -50,10 +58,10 @@ def home_page():
             st.switch_page(p_search)
 
     with col2:
-        st.markdown("""
-        <div style="background-color:#f0f4f8; padding:20px; border-radius:10px; border-left:5px solid #2a5298; min-height:220px;">
-            <h4 style="margin-top:0; color:#2a5298;">🧬 2. AutoDock Vina</h4>
-            <p style="font-size:13.5px; color:#333;">
+        st.markdown(f"""
+        <div style="{card_style} border-left:5px solid #2a5298;">
+            <h4 style="{title_style} color:#2a5298;">🧬 2. AutoDock Vina</h4>
+            <p style="{text_style}">
                 Perform high-precision receptor-ligand molecular docking powered by the official Scripps Vina engine. 
                 Customize binding pocket Grid Box coordinates and export top 9 docked conformations (.pdbqt).
             </p>
@@ -63,10 +71,10 @@ def home_page():
             st.switch_page(p_vina)
 
     with col3:
-        st.markdown("""
-        <div style="background-color:#f0f4f8; padding:20px; border-radius:10px; border-left:5px solid #0b7285; min-height:220px;">
-            <h4 style="margin-top:0; color:#0b7285;">💊 3. SwissADME</h4>
-            <p style="font-size:13.5px; color:#333;">
+        st.markdown(f"""
+        <div style="{card_style} border-left:5px solid #0b7285;">
+            <h4 style="{title_style} color:#0b7285;">💊 3. SwissADME</h4>
+            <p style="{text_style}">
                 Evaluate ADME parameters, 2D structures, Lipinski/Ghose/Veber/Egan/Muegge drug-likeness rules, 
                 PAINS/Brenk alerts, and generate interactive BOILED-Egg GI vs. BBB permeation plots.
             </p>
@@ -76,10 +84,10 @@ def home_page():
             st.switch_page(p_adme)
 
     with col4:
-        st.markdown("""
-        <div style="background-color:#f0f4f8; padding:20px; border-radius:10px; border-left:5px solid #c92a2a; min-height:220px;">
-            <h4 style="margin-top:0; color:#c92a2a;">☠️ 4. ProTox-3.0</h4>
-            <p style="font-size:13.5px; color:#333;">
+        st.markdown(f"""
+        <div style="{card_style} border-left:5px solid #c92a2a;">
+            <h4 style="{title_style} color:#c92a2a;">☠️ 4. ProTox-3.0</h4>
+            <p style="{text_style}">
                 Predict acute oral toxicity (LD50 & GHS Class 1–6), hepatotoxicity, carcinogenicity, 
                 mutagenicity, cytotoxicity, and Tox21 endpoints directly from SMILES or medicine names.
             </p>
