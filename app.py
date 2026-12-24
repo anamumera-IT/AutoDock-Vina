@@ -4,21 +4,52 @@ import pandas as pd
 import streamlit as st
 
 # ==========================================
-# TOP HEADER & NAVIGATION MENU BAR
+# TOP HEADER, PAGE PADDING & NAVIGATION BAR
 # ==========================================
 st.markdown("""
     <style>
+    /* Default sidebar hide karein */
     [data-testid="stSidebar"] { display: none; }
     [data-testid="collapsedControl"] { display: none; }
+
+    /* Page ki top aur side padding set karein taake upar se kuch na kate */
+    .block-container {
+        padding-top: 2.5rem !important;
+        padding-bottom: 2rem !important;
+        padding-left: 2rem !important;
+        padding-right: 2rem !important;
+        max-width: 100% !important;
+    }
+
+    /* Blue Header Banner */
     .top-header {
         background: linear-gradient(90deg, #1e3c72 0%, #2a5298 100%);
-        padding: 18px 25px;
-        border-radius: 10px;
+        padding: 20px 28px;
+        border-radius: 12px;
         color: white;
-        margin-bottom: 15px;
+        margin-top: 10px;
+        margin-bottom: 18px;
+        box-shadow: 0 4px 10px rgba(0,0,0,0.1);
     }
-    .top-header h1 { margin: 0; font-size: 28px; color: white; }
-    .top-header p { margin: 4px 0 0 0; font-size: 14px; opacity: 0.9; }
+    .top-header h1 {
+        margin: 0 !important;
+        padding: 0 !important;
+        font-size: 26px !important;
+        color: white !important;
+        line-height: 1.3 !important;
+    }
+    .top-header p {
+        margin: 6px 0 0 0 !important;
+        font-size: 14px !important;
+        color: #e0e8f5 !important;
+    }
+
+    /* Buttons ka text katne se bachane ke liye */
+    div.stButton > button {
+        white-space: nowrap !important;
+        padding: 0.45rem 0.6rem !important;
+        font-size: 14px !important;
+    }
     </style>
     <div class="top-header">
         <h1>🧬 Molecular Docking & Drug Discovery Portal</h1>
