@@ -68,7 +68,7 @@ MEDICINE_LIST = sorted(list(set([
 ])))
 
 # ==========================================
-# MODULE 1: COMPOUND SEARCH (AUTO-SEARCH ON SELECT)
+# MODULE 1: COMPOUND SEARCH (AUTO-SEARCH ON SELECT / ENTER)
 # ==========================================
 def clear_search_and_table():
     st.session_state.history_compounds = []
@@ -76,70 +76,63 @@ def clear_search_and_table():
     st.session_state["last_auto_searched"] = None
 
 st.subheader("🔍 Compound Search & SMILES Extractor")
-st.caption("Click the box below and start typing (e.g., 'pa', 'ca', 'lo') — selecting any suggestion automatically fetches its data.")
+st.caption("Click the box below and start typing (e.g., 'pa', 'ca', 'lo') — selecting any suggestion or pressing Enter automatically fetches its data.")
 
 if "history_compounds" not in st.session_state:
     st.session_state.history_compounds = []
 if "last_auto_searched" not in st.session_state:
     st.session_state.last_auto_searched = None
 
-col_box, col_btn, col_clr = st.columns([4.0, 0.9, 0.9])
+col_box, col_clr = st.columns([5.0, 1.0])
 
 with col_box:
     selected_med = st.selectbox(
         "🔎 Medicine Name:",
         options=MEDICINE_LIST,
         index=None,
-        placeholder="Type medicine name (e.g. pa, cap, los)...",
+        placeholder="Type medicine name (e.g. pa, cap, los) and select or press Enter...",
         label_visibility="collapsed",
+        accept_new_options=True,
         key="on_type_dropdown"
     )
-
-with col_btn:
-    search_clicked = st.button("🔎 Search", type="primary", use_container_width=True)
 
 with col_clr:
     st.button("🧹 Clear", on_click=clear_search_and_table, use_container_width=True)
 
-# Trigger automatically when a new option is selected OR when Search button is clicked
-auto_triggered = bool(selected_med and selected_med != st.session_state.last_auto_searched)
+# Automatically trigger when a medicine is selected or entered
+if selected_med and selected_med != st.session_state.last_auto_searched:
+    q = selected_med.strip()
+    st.session_state.last_auto_searched = selected_med
+    lookup_name = "Paracetamol" if q.lower() == "panadol" else q
 
-if auto_triggered or search_clicked:
-    if not selected_med:
-        st.warning("Please type and select a medicine from the dropdown list first.")
-    else:
-        q = selected_med.strip()
-        st.session_state.last_auto_searched = selected_med
-        lookup_name = "Paracetamol" if q.lower() == "panadol" else q
+    with st.spinner(f"Fetching SMILES & chemical data for '{q}'..."):
+        try:
+            compounds = pcp.get_compounds(lookup_name, "name")
+            if compounds:
+                comp = compounds[0]
+                cid = comp.cid or "N/A"
+                smi = comp.canonical_smiles or comp.isomeric_smiles or ""
+                mf = comp.molecular_formula or "N/A"
+                mw = comp.molecular_weight or "N/A"
+                iupac = comp.iupac_name or "N/A"
 
-        with st.spinner(f"Fetching SMILES & chemical data for '{q}'..."):
-            try:
-                compounds = pcp.get_compounds(lookup_name, "name")
-                if compounds:
-                    comp = compounds[0]
-                    cid = comp.cid or "N/A"
-                    smi = comp.canonical_smiles or comp.isomeric_smiles or ""
-                    mf = comp.molecular_formula or "N/A"
-                    mw = comp.molecular_weight or "N/A"
-                    iupac = comp.iupac_name or "N/A"
-
-                    st.session_state.history_compounds = [
-                        row for row in st.session_state.history_compounds
-                        if row["Medicine / Query"].lower() != q.lower()
-                    ]
-                    st.session_state.history_compounds.append({
-                        "Medicine / Query": q,
-                        "Compound CID": cid,
-                        "Molecular Formula": mf,
-                        "MW (g/mol)": mw,
-                        "Canonical SMILES": smi,
-                        "IUPAC Name": iupac
-                    })
-                    st.success(f"✅ `{q}` extracted successfully!")
-                else:
-                    st.error(f"❌ No exact chemical record found for `{q}`.")
-            except Exception as e:
-                st.error(f"⚠️ Error fetching `{q}`: {str(e)}")
+                st.session_state.history_compounds = [
+                    row for row in st.session_state.history_compounds
+                    if row["Medicine / Query"].lower() != q.lower()
+                ]
+                st.session_state.history_compounds.append({
+                    "Medicine / Query": q,
+                    "Compound CID": cid,
+                    "Molecular Formula": mf,
+                    "MW (g/mol)": mw,
+                    "Canonical SMILES": smi,
+                    "IUPAC Name": iupac
+                })
+                st.success(f"✅ `{q}` extracted successfully!")
+            else:
+                st.error(f"❌ No exact chemical record found for `{q}`.")
+        except Exception as e:
+            st.error(f"⚠️ Error fetching `{q}`: {str(e)}")
 
 if st.session_state.history_compounds:
     st.divider()
@@ -147,9 +140,9 @@ if st.session_state.history_compounds:
     st.markdown("#### 📋 Extracted Compound Results")
     st.dataframe(df_compounds, use_container_width=True)
 
-    p_col1, p_col2, _ = st.columns([1.6, 1.2, 2.5])
+    p_col1, p_col2, p_col3, _ = st.columns([1.6, 1.6, 1.2, 1.8])
     with p_col1:
-        if st.button("💊 Send SMILES to SwissADME Tab", type="primary"):
+        if st.button("💊 Send to SwissADME", type="primary", use_container_width=True):
             batch = "\n".join([
                 f"{r['Canonical SMILES']} {r['Medicine / Query'].replace(' ', '_')}"
                 for r in st.session_state.history_compounds if r["Canonical SMILES"]
@@ -158,12 +151,24 @@ if st.session_state.history_compounds:
             if os.path.exists("swissadme.py"):
                 st.switch_page("swissadme.py")
             else:
-                st.success("✅ SMILES loaded! Click on '💊 SwissADME' tab at the top and press 'Run!'.")
+                st.success("✅ SMILES loaded into SwissADME!")
     with p_col2:
+        if st.button("☠️ Send to ProTox-3.0", use_container_width=True):
+            batch = "\n".join([
+                f"{r['Canonical SMILES']} {r['Medicine / Query'].replace(' ', '_')}"
+                for r in st.session_state.history_compounds if r["Canonical SMILES"]
+            ])
+            st.session_state.tox_smiles_box = batch
+            if os.path.exists("protox.py"):
+                st.switch_page("protox.py")
+            else:
+                st.success("✅ SMILES loaded into ProTox-3.0!")
+    with p_col3:
         compound_csv = df_compounds.to_csv(index=False).encode("utf-8")
         st.download_button(
             label="📥 Download CSV",
             data=compound_csv,
             file_name="extracted_compounds.csv",
-            mime="text/csv"
+            mime="text/csv",
+            use_container_width=True
         )
