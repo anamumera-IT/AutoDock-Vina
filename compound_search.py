@@ -96,7 +96,7 @@ def clear_search_and_table():
     st.session_state["on_type_dropdown"] = None
     st.session_state["last_auto_searched"] = None
 
-st.subheader("🔍 Compound Search & SMILES Extractor")
+#st.subheader("🔍 Compound Search & SMILES Extractor")
 st.caption("Click the box below and start typing (e.g., 'pa', 'ca', 'lo') — selecting any suggestion or pressing Enter automatically fetches its data.")
 
 if "history_compounds" not in st.session_state:
