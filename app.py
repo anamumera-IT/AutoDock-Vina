@@ -1,3 +1,4 @@
+import gc
 import os
 import streamlit as st
 
@@ -17,13 +18,8 @@ def missing_page(file_name):
         st.info(f"Please upload `{file_name}` to the root directory of your repository (alongside `app.py`) to activate this tab.")
     return _render
 
-@st.cache_data(ttl=3600, max_entries=50)
-def check_file_exists(file_name):
-    return os.path.exists(file_name)
-
-@st.cache_resource
 def get_page(file_name, title, icon):
-    if check_file_exists(file_name):
+    if os.path.exists(file_name):
         return st.Page(file_name, title=title, icon=icon)
     return st.Page(missing_page(file_name), title=title, icon=icon, url_path=file_name.replace(".py", ""))
 
@@ -61,6 +57,7 @@ def home_page():
         </div>
         """, unsafe_allow_html=True)
         if st.button("Open Compound Search ➔", use_container_width=True):
+            gc.collect()
             st.switch_page(p_search)
 
     with col2:
@@ -74,6 +71,7 @@ def home_page():
         </div>
         """, unsafe_allow_html=True)
         if st.button("Open AutoDock Vina ➔", use_container_width=True):
+            gc.collect()
             st.switch_page(p_vina)
 
     with col3:
@@ -87,6 +85,7 @@ def home_page():
         </div>
         """, unsafe_allow_html=True)
         if st.button("Open SwissADME ➔", use_container_width=True):
+            gc.collect()
             st.switch_page(p_adme)
 
     with col4:
@@ -100,6 +99,7 @@ def home_page():
         </div>
         """, unsafe_allow_html=True)
         if st.button("Open ProTox-3.0 ➔", use_container_width=True):
+            gc.collect()
             st.switch_page(p_protox)
 
     st.markdown("---")
@@ -221,9 +221,11 @@ for idx, (label, target_page) in enumerate(menu_items):
         btn_type = "primary" if pg == target_page else "secondary"
         if st.button(label, type=btn_type, use_container_width=True, key=f"global_nav_{idx}"):
             if pg != target_page:
+                gc.collect()
                 st.switch_page(target_page)
 
 st.divider()
 
 # Run active page
 pg.run()
+gc.collect()
