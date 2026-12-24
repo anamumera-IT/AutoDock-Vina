@@ -226,8 +226,8 @@ def clear_all_checks():
     for ep in ALL_ENDPOINTS:
         st.session_state[f"chk_{ep}"] = False
 
-st.title("🧪 ProTox-3.0 Toxicity Prediction Platform")
-st.markdown("In-silico molecular toxicity, $LD_{50}$ estimation, physicochemical profiling, and organ/pathway toxicity analysis.")
+#st.title("🧪 ProTox-3.0 Toxicity Prediction Platform")
+#st.markdown("In-silico molecular toxicity, $LD_{50}$ estimation, physicochemical profiling, and organ/pathway toxicity analysis.")
 
 # --- SIDEBAR: LIVE MEDICINE SEARCH & EXAMPLES ---
 st.sidebar.header("🔍 PubChem Medicine Search")
