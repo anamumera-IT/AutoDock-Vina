@@ -21,8 +21,8 @@ def get_filter_catalogs():
 # ==========================================
 # MODULE 3: SWISSADME (EXACT MODELS & UI)
 # ==========================================
-st.subheader("💊 SwissADME — Pharmacokinetics, Drug-Likeness & Medicinal Chemistry")
-st.caption("Powered by RDKit using official SwissADME / BOILED-Egg physicochemical thresholds.")
+#st.subheader("💊 SwissADME — Pharmacokinetics, Drug-Likeness & Medicinal Chemistry")
+#st.caption("Powered by RDKit using official SwissADME / BOILED-Egg physicochemical thresholds.")
 
 EXAMPLE_SMILES = (
     "CC(=O)Oc1ccccc1C(=O)O Aspirin\n"
