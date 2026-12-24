@@ -23,8 +23,8 @@ def run_vina_docking(receptor_bytes, ligand_bytes, cx, cy, cz, sx, sy, sz, exhau
 # ==========================================
 # MODULE 2: AUTODOCK VINA WEB APP
 # ==========================================
-st.subheader("🧬 AutoDock Vina Web App")
-st.write("Perform online molecular docking using the official Scripps AutoDock Vina.")
+#st.subheader("🧬 AutoDock Vina Web App")
+#st.write("Perform online molecular docking using the official Scripps AutoDock Vina.")
 
 # File Uploader Section
 col_up1, col_up2 = st.columns(2)
