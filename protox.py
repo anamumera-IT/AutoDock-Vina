@@ -85,8 +85,8 @@ def fetch_pubchem_smiles(lookup_name):
 # ==========================================
 # MODULE 4: PROTOX-3.0 TOXICITY ANALYSIS
 # ==========================================
-st.subheader("☠️ ProTox-3.0 — In-Silico Chemical & Organ Toxicity Prediction")
-st.caption("Predicts Acute Oral Toxicity (LD50 & GHS Class 1–6), Organ Toxicity, and Tox21 Endpoints.")
+#st.subheader("☠️ ProTox-3.0 — In-Silico Chemical & Organ Toxicity Prediction")
+#st.caption("Predicts Acute Oral Toxicity (LD50 & GHS Class 1–6), Organ Toxicity, and Tox21 Endpoints.")
 
 EXAMPLE_TOX_SMILES = (
     "CC(=O)Oc1ccccc1C(=O)O Aspirin\n"
