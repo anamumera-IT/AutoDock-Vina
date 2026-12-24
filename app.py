@@ -16,12 +16,10 @@ def missing_page(file_name):
         st.info(f"Apne repo ke root folder (jahan `app.py` hai) mein `{file_name}` upload karein, yeh tab khud chalne lagega.")
     return _render
 
-# --- YAHAN PASTE KIYA HAI (@st.cache_data) ---
 @st.cache_data(ttl=3600, max_entries=50)
 def check_file_exists(file_name):
     return os.path.exists(file_name)
 
-# --- YAHAN PASTE KIYA HAI (@st.cache_resource) ---
 @st.cache_resource
 def get_page(file_name, title, icon):
     if check_file_exists(file_name):
@@ -129,20 +127,52 @@ pg = st.navigation(
 )
 
 # ==========================================
-# GLOBAL TOP HEADER & MENU (HAR PAGE PAR CHALEGA)
+# DYNAMIC TOP HEADER & MENU (HAR PAGE KA APNA HEADER)
 # ==========================================
-st.markdown("""
+page_headers = {
+    p_home: (
+        "🧬 Molecular Docking & Drug Discovery Portal",
+        "Select a module from the top menu to extract SMILES, run AutoDock Vina, SwissADME, or ProTox-3.0 analysis"
+    ),
+    p_search: (
+        "🔍 Compound Search & SMILES Extractor",
+        "Search 300+ medicines and bioactive compounds from PubChem to extract Canonical SMILES and chemical metadata"
+    ),
+    p_vina: (
+        "🧬 AutoDock Vina — Molecular Docking Engine",
+        "Upload receptor and ligand PDBQT files, configure Grid Box coordinates, and run online molecular docking"
+    ),
+    p_adme: (
+        "💊 SwissADME — Pharmacokinetics & Drug-Likeness",
+        "Evaluate physicochemical properties, BOILED-Egg permeability, CYP450 inhibition, and drug-likeness rules"
+    ),
+    p_protox: (
+        "☠️ ProTox-3.0 — Chemical & Organ Toxicity Analysis",
+        "Predict acute oral toxicity (LD50 & GHS Class 1–6), organ toxicity, and Tox21 stress/nuclear receptor endpoints"
+    ),
+    p_guide: (
+        "📖 Portal User Guide & Documentation",
+        "Step-by-step instructions and workflow guidelines for using all computational drug discovery modules"
+    ),
+}
+
+current_title, current_subtitle = page_headers.get(
+    pg,
+    ("🧬 Molecular Docking & Drug Discovery Portal", "Select a module from the top menu")
+)
+
+st.markdown(f"""
     <style>
-    [data-testid="stSidebar"] { display: none; }
-    [data-testid="collapsedControl"] { display: none; }
-    .block-container {
+    [data-testid="stSidebar"] {{ display: none; }}
+    [data-testid="collapsedControl"] {{ display: none; }}
+    .block-container {{
         padding-top: 2.5rem !important;
         padding-bottom: 2rem !important;
         padding-left: 2rem !important;
         padding-right: 2rem !important;
         max-width: 100% !important;
-    }
-    .top-header {
+    }}
+    .top-header {{
         background: linear-gradient(90deg, #1e3c72 0%, #2a5298 100%);
         padding: 20px 28px;
         border-radius: 12px;
@@ -150,28 +180,28 @@ st.markdown("""
         margin-top: 10px;
         margin-bottom: 18px;
         box-shadow: 0 4px 10px rgba(0,0,0,0.1);
-    }
-    .top-header h1 {
+    }}
+    .top-header h1 {{
         margin: 0 !important;
         padding: 0 !important;
         font-size: 26px !important;
         color: white !important;
         line-height: 1.3 !important;
-    }
-    .top-header p {
+    }}
+    .top-header p {{
         margin: 6px 0 0 0 !important;
         font-size: 14px !important;
         color: #e0e8f5 !important;
-    }
-    div.stButton > button {
+    }}
+    div.stButton > button {{
         white-space: nowrap !important;
         padding: 0.45rem 0.5rem !important;
         font-size: 13.5px !important;
-    }
+    }}
     </style>
     <div class="top-header">
-        <h1>🧬 Molecular Docking & Drug Discovery Portal</h1>
-        <p>Select a module from the top menu to extract SMILES, run AutoDock Vina, SwissADME, or ProTox-3.0 analysis</p>
+        <h1>{current_title}</h1>
+        <p>{current_subtitle}</p>
     </div>
 """, unsafe_allow_html=True)
 
