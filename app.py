@@ -1,6 +1,7 @@
 import os
 import streamlit as st
 
+# Page configuration (must always be the first Streamlit command)
 st.set_page_config(
     page_title="Molecular Docking & Drug Discovery Portal",
     page_icon="🧬",
@@ -12,8 +13,8 @@ st.set_page_config(
 # ==========================================
 def missing_page(file_name):
     def _render():
-        st.warning(f"⚠️ `{file_name}` abhi tak GitHub repository mein upload nahi hui hai.")
-        st.info(f"Apne repo ke root folder (jahan `app.py` hai) mein `{file_name}` upload karein, yeh tab khud chalne lagega.")
+        st.warning(f"⚠️ `{file_name}` has not been uploaded to the GitHub repository yet.")
+        st.info(f"Please upload `{file_name}` to the root directory of your repository (alongside `app.py`) to activate this tab.")
     return _render
 
 @st.cache_data(ttl=3600, max_entries=50)
@@ -127,7 +128,7 @@ pg = st.navigation(
 )
 
 # ==========================================
-# DYNAMIC TOP HEADER & MENU (HAR PAGE KA APNA HEADER)
+# DYNAMIC TOP HEADER & MENU (PAGE-SPECIFIC HEADER)
 # ==========================================
 page_headers = {
     p_home: (
