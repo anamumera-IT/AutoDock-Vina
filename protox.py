@@ -214,15 +214,15 @@ engine = load_engine_v3()
 # ==========================================
 # 4. SESSION STATE & MAIN SCREEN UI
 # ==========================================
-if "smiles_value" not in st.session_state:
-    st.session_state.smiles_value = ""
+if "protox_smiles_text" not in st.session_state:
+    st.session_state["protox_smiles_text"] = ""
 if "protox_last_searched" not in st.session_state:
     st.session_state.protox_last_searched = None
 
 if "tox_smiles_box" in st.session_state and st.session_state.tox_smiles_box:
     incoming = st.session_state.tox_smiles_box.strip().splitlines()[0].split()[0]
     if incoming:
-        st.session_state.smiles_value = incoming
+        st.session_state["protox_smiles_text"] = incoming
     st.session_state.tox_smiles_box = ""
 
 for ep in ALL_ENDPOINTS:
@@ -236,7 +236,6 @@ def clear_all_checks():
     for ep in ALL_ENDPOINTS: st.session_state[f"chk_{ep}"] = False
 
 def clear_protox_inputs():
-    st.session_state.smiles_value = ""
     st.session_state["protox_med_dropdown"] = None
     st.session_state["protox_last_searched"] = None
     st.session_state["protox_smiles_text"] = ""
@@ -278,7 +277,6 @@ if selected_med and selected_med != st.session_state.protox_last_searched:
     with st.spinner(f"Fetching SMILES for '{q}'..."):
         found_smiles, cid = search_pubchem_medicine(q)
     if found_smiles:
-        st.session_state.smiles_value = found_smiles
         st.session_state["protox_smiles_text"] = found_smiles
         st.success(f"✅ `{q}` SMILES loaded! (PubChem CID: {cid})")
     else:
@@ -286,11 +284,9 @@ if selected_med and selected_med != st.session_state.protox_last_searched:
 
 smiles_input = st.text_input(
     "Canonical SMILES:",
-    value=st.session_state.smiles_value,
     placeholder="Paste Canonical SMILES here or search medicine name above...",
     key="protox_smiles_text"
 )
-st.session_state.smiles_value = smiles_input
 
 with st.container(border=True):
     st.caption("Acute Toxicity is always computed; select additional toxicity models below:")
