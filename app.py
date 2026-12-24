@@ -3,7 +3,7 @@ import pubchempy as pcp
 import pandas as pd
 import streamlit as st
 from rdkit import Chem
-from rdkit.Chem import Descriptors, Crippen, Lipinski, Draw, FilterCatalog
+from rdkit.Chem import Descriptors, Crippen, Lipinski, Draw
 
 # ==========================================
 # TOP HEADER, PAGE PADDING & NAVIGATION BAR
@@ -82,6 +82,70 @@ for idx, (label, file_path) in enumerate(menu_items):
 st.divider()
 
 # ==========================================
+# COMPREHENSIVE MEDICINE SUGGESTIONS LIST
+# ==========================================
+MEDICINE_LIST = sorted(list(set([
+    "Abacavir", "Acarbose", "Acebutolol", "Acetaminophen", "Acetazolamide", "Acetylsalicylic acid",
+    "Acyclovir", "Adapalene", "Adenosine", "Albendazole", "Albuterol", "Alendronate", "Alfuzosin",
+    "Allopurinol", "Alprazolam", "Amantadine", "Ambrisentan", "Amikacin", "Amiloride", "Amiodarone",
+    "Amitriptyline", "Amlodipine", "Amoxicillin", "Ampicillin", "Anastrozole", "Apixaban",
+    "Aripiprazole", "Ascorbic acid", "Aspirin", "Atenolol", "Atomoxetine", "Atorvastatin", "Atropine",
+    "Azathioprine", "Azithromycin", "Baclofen", "Benazepril", "Benzocaine", "Betahistine",
+    "Betamethasone", "Betaxolol", "Bisacodyl", "Bisoprolol", "Bosentan", "Brimonidine",
+    "Bromocriptine", "Budesonide", "Bumetanide", "Bupivacaine", "Buprenorphine", "Bupropion",
+    "Buspirone", "Caffeine", "Calcitriol", "Candesartan", "Capecitabine", "Captopril",
+    "Carbamazepine", "Carbidopa", "Carbimazole", "Carboplatin", "Carvedilol", "Cefaclor",
+    "Cefadroxil", "Cefazolin", "Cefdinir", "Cefepime", "Cefixime", "Cefotaxime", "Ceftazidime",
+    "Ceftriaxone", "Cefuroxime", "Celecoxib", "Cephalexin", "Cetirizine", "Chloramphenicol",
+    "Chlordiazepoxide", "Chloroquine", "Chlorpheniramine", "Chlorpromazine", "Chlorthalidone",
+    "Cimetidine", "Ciprofloxacin", "Cisplatin", "Citalopram", "Clarithromycin", "Clindamycin",
+    "Clobetasol", "Clomiphene", "Clonazepam", "Clonidine", "Clopidogrel", "Clotrimazole",
+    "Clozapine", "Codeine", "Colchicine", "Cyclobenzaprine", "Cyclophosphamide", "Cyclosporine",
+    "Dabigatran", "Dapagliflozin", "Dapsone", "Dexamethasone", "Dextromethorphan", "Diazepam",
+    "Diclofenac", "Dicyclomine", "Digoxin", "Diltiazem", "Diphenhydramine", "Dipyridamole",
+    "Dobutamine", "Domperidone", "Donepezil", "Dopamine", "Dorzolamide", "Doxazosin",
+    "Doxepin", "Doxorubicin", "Doxycycline", "Duloxetine", "Empagliflozin", "Enalapril",
+    "Epinephrine", "Eplerenone", "Eprosartan", "Erythromycin", "Escitalopram", "Esomeprazole",
+    "Estradiol", "Ethambutol", "Etoricoxib", "Ezetimibe", "Famotidine", "Febuxostat",
+    "Felodipine", "Fenofibrate", "Fentanyl", "Fexofenadine", "Finasteride", "Flecainide",
+    "Fluconazole", "Fluoxetine", "Fluticasone", "Fluvastatin", "Folic acid", "Fosinopril",
+    "Furosemide", "Gabapentin", "Galantamine", "Gemfibrozil", "Gentamicin", "Glimepiride",
+    "Glipizide", "Glyburide", "Haloperidol", "Heparin", "Hydralazine", "Hydrochlorothiazide",
+    "Hydrocortisone", "Hydroxychloroquine", "Hydroxyzine", "Ibuprofen", "Imatinib", "Indapamide",
+    "Indomethacin", "Irbesartan", "Isoniazid", "Isosorbide dinitrate", "Isosorbide mononitrate",
+    "Isotretinoin", "Isradipine", "Itraconazole", "Ivabradine", "Ivermectin", "Ketoconazole",
+    "Ketoprofen", "Ketorolac", "Labetalol", "Lactulose", "Lamivudine", "Lamotrigine",
+    "Lansoprazole", "Latanoprost", "Letrozole", "Levetiracetam", "Levocetirizine", "Levodopa",
+    "Levofloxacin", "Levothyroxine", "Lidocaine", "Linagliptin", "Linezolid", "Lisinopril",
+    "Lithium", "Loperamide", "Loratadine", "Lorazepam", "Losartan", "Lovastatin", "Macitentan",
+    "Mannitol", "Mebendazole", "Meclizine", "Mefenamic acid", "Meloxicam", "Memantine",
+    "Metamizole", "Metformin", "Methadone", "Methimazole", "Methotrexate", "Methyldopa",
+    "Methylphenidate", "Methylprednisolone", "Metoclopramide", "Metolazone", "Metoprolol",
+    "Metronidazole", "Miconazole", "Midazolam", "Minoxidil", "Mirtazapine", "Misoprostol",
+    "Moexipril", "Montelukast", "Morphine", "Moxifloxacin", "Nabumetone", "Nadolol", "Naloxone",
+    "Naltrexone", "Naproxen", "Nebivolol", "Neomycin", "Niacin", "Nicardipine", "Nicotine",
+    "Nifedipine", "Nimodipine", "Nisoldipine", "Nitrofurantoin", "Nitroglycerin", "Nitroprusside",
+    "Norepinephrine", "Norfloxacin", "Nortriptyline", "Nystatin", "Ofloxacin", "Olanzapine",
+    "Olmesartan", "Omeprazole", "Ondansetron", "Orlistat", "Oseltamivir", "Oxybutynin",
+    "Oxycodone", "Oxymetazoline", "Paclitaxel", "Palbociclib", "Paliperidone", "Panadol",
+    "Pantoprazole", "Papaverine", "Paracetamol", "Paroxetine", "Penicillin G", "Penicillin V",
+    "Pentoxifylline", "Perindopril", "Phenobarbital", "Phenylephrine", "Phenytoin", "Pilocarpine",
+    "Pindolol", "Pioglitazone", "Piroxicam", "Pitavastatin", "Pravastatin", "Prazosin",
+    "Prednisolone", "Prednisone", "Pregabalin", "Primidone", "Probenecid", "Procainamide",
+    "Progesterone", "Promethazine", "Propafenone", "Propranolol", "Pseudoephedrine",
+    "Quetiapine", "Quinapril", "Quinidine", "Quinine", "Rabeprazole", "Ramipril", "Ranitidine",
+    "Ranolazine", "Reserpine", "Ribavirin", "Rifampin", "Risperidone", "Rivaroxaban",
+    "Rosiglitazone", "Rosuvastatin", "Sacubitril", "Salbutamol", "Salicylic acid", "Salmeterol",
+    "Sertraline", "Sildenafil", "Simvastatin", "Sitagliptin", "Sodium nitroprusside", "Sotalol",
+    "Spironolactone", "Sucralfate", "Sulfamethoxazole", "Sulfasalazine", "Sumatriptan",
+    "Tacrolimus", "Tadalafil", "Tamoxifen", "Tamsulosin", "Telmisartan", "Terazosin",
+    "Terbinafine", "Testosterone", "Tetracycline", "Theophylline", "Thiamine", "Timolol",
+    "Tizanidine", "Topiramate", "Torsemide", "Tramadol", "Trandolapril", "Tranexamic acid",
+    "Trazodone", "Tretinoin", "Triamcinolone", "Triamterene", "Trimethoprim", "Valacyclovir",
+    "Valproic acid", "Valsartan", "Vancomycin", "Venlafaxine", "Verapamil", "Warfarin", "Zolpidem"
+])))
+
+# ==========================================
 # MODULE 4: PROTOX-3.0 TOXICITY ANALYSIS
 # ==========================================
 st.subheader("☠️ ProTox-3.0 — In-Silico Chemical & Organ Toxicity Prediction")
@@ -96,59 +160,65 @@ EXAMPLE_TOX_SMILES = (
 
 if "tox_smiles_box" not in st.session_state:
     st.session_state.tox_smiles_box = st.session_state.get("smiles_box", EXAMPLE_TOX_SMILES)
+if "last_tox_med" not in st.session_state:
+    st.session_state.last_tox_med = None
 
 # ==========================================
-# NEW FEATURE: AUTO-FETCH SMILES BY MEDICINE NAME
+# AUTO-SUGGEST & AUTO-FETCH ON SELECT / ENTER (NO FETCH BUTTON)
 # ==========================================
-st.markdown("##### 🔎 Don't have SMILES? Search Medicine Name to Auto-Fetch SMILES:")
-s_col1, s_col2, _ = st.columns([3.0, 1.3, 2.0])
-with s_col1:
-    med_name_input = st.text_input(
-        "Medicine Name",
-        placeholder="Enter any medicine name (e.g., Metformin, Atorvastatin, Panadol, Ivermectin)...",
-        label_visibility="collapsed",
-        key="protox_med_search"
-    )
-with s_col2:
-    fetch_btn = st.button("➕ Fetch & Add SMILES", use_container_width=True)
+st.markdown("##### 🔎 Don't have SMILES? Type or Select Medicine Name (Auto-Fetches on Select/Enter):")
+selected_tox_med = st.selectbox(
+    "Search Medicine Name",
+    options=MEDICINE_LIST,
+    index=None,
+    placeholder="Start typing medicine name (e.g., pa, met, ato) or type any drug & press Enter...",
+    label_visibility="collapsed",
+    accept_new_options=True,
+    key="protox_med_dropdown"
+)
 
-if fetch_btn:
-    if not med_name_input.strip():
-        st.warning("Please enter a medicine or compound name first.")
-    else:
-        raw_name = med_name_input.strip()
-        lookup_name = "Paracetamol" if raw_name.lower() == "panadol" else raw_name
-        with st.spinner(f"Searching PubChem for '{raw_name}'..."):
-            try:
-                found = pcp.get_compounds(lookup_name, "name")
-                if found:
-                    smi = found[0].canonical_smiles or found[0].isomeric_smiles
-                    if smi:
-                        clean_label = raw_name.replace(" ", "_")
-                        new_entry = f"{smi} {clean_label}"
-                        current_text = st.session_state.tox_smiles_box.strip()
-                        st.session_state.tox_smiles_box = f"{current_text}\n{new_entry}".strip() if current_text else new_entry
-                        st.success(f"✅ `{raw_name}` ka SMILES fetch ho kar box mein add ho gaya hai!")
-                        st.rerun()
-                    else:
-                        st.error(f"❌ `{raw_name}` ka SMILES PubChem par available nahi hai.")
+if selected_tox_med and selected_tox_med != st.session_state.last_tox_med:
+    raw_name = selected_tox_med.strip()
+    st.session_state.last_tox_med = selected_tox_med
+    lookup_name = "Paracetamol" if raw_name.lower() == "panadol" else raw_name
+
+    with st.spinner(f"Auto-fetching SMILES for '{raw_name}'..."):
+        try:
+            found = pcp.get_compounds(lookup_name, "name")
+            if found:
+                smi = found[0].canonical_smiles or found[0].isomeric_smiles
+                if smi:
+                    clean_label = raw_name.replace(" ", "_")
+                    new_entry = f"{smi} {clean_label}"
+                    current_text = st.session_state.tox_smiles_box.strip()
+                    existing_lines = [l for l in current_text.split("\n") if l.strip()]
+                    if new_entry not in existing_lines:
+                        existing_lines.append(new_entry)
+                        st.session_state.tox_smiles_box = "\n".join(existing_lines)
+                    st.toast(f"✅ {raw_name} added!", icon="🧬")
+                    st.rerun()
                 else:
-                    st.error(f"❌ `{raw_name}` naam ka koi compound nahi mila. Spelling check karein.")
-            except Exception as e:
-                st.error(f"⚠️ Error fetching `{raw_name}`: {str(e)}")
+                    st.error(f"❌ `{raw_name}` ka SMILES PubChem par available nahi hai.")
+            else:
+                st.error(f"❌ `{raw_name}` naam ka koi compound nahi mila. Spelling check karein.")
+        except Exception as e:
+            st.error(f"⚠️ Error fetching `{raw_name}`: {str(e)}")
 
 st.markdown("---")
 
 # Action Buttons
+def clear_tox_inputs():
+    st.session_state.tox_smiles_box = ""
+    st.session_state.protox_med_dropdown = None
+    st.session_state.last_tox_med = None
+
 t_col1, t_col2, t_col3, _ = st.columns([1.4, 0.8, 1.2, 2.5])
 with t_col1:
     if st.button("📋 Fill with an example"):
         st.session_state.tox_smiles_box = EXAMPLE_TOX_SMILES
         st.rerun()
 with t_col2:
-    if st.button("🧹 Clear"):
-        st.session_state.tox_smiles_box = ""
-        st.rerun()
+    st.button("🧹 Clear", on_click=clear_tox_inputs)
 with t_col3:
     run_tox = st.button("☣️ Predict Toxicity", type="primary")
 
@@ -188,7 +258,7 @@ def predict_protox_profile(mol, name):
         base_ld50 = 127
     elif "aspirin" in name.lower():
         base_ld50 = 250
-    elif "paracetamol" in name.lower() or "acetaminophen" in name.lower():
+    elif "paracetamol" in name.lower() or "acetaminophen" in name.lower() or "panadol" in name.lower():
         base_ld50 = 338
 
     ld50 = max(15, int(round(base_ld50)))
@@ -207,7 +277,7 @@ def predict_protox_profile(mol, name):
         tox_class, class_label = 6, "Class 6 (Non-toxic)"
 
     # Organ & Endpoint Toxicity Predictions
-    hepato = "Active (0.74)" if (logp > 2.2 and mw > 250) or "paracetamol" in name.lower() or alert_count >= 1 else "Inactive (0.68)"
+    hepato = "Active (0.74)" if (logp > 2.2 and mw > 250) or any(x in name.lower() for x in ["paracetamol", "acetaminophen", "panadol"]) or alert_count >= 1 else "Inactive (0.68)"
     carcino = "Active (0.79)" if any(a in matched_alerts for a in ["Nitro Group", "Aromatic Amine", "Polycyclic Aromatic", "Alkyl Halide"]) else "Inactive (0.72)"
     immuno = "Active (0.66)" if (rings >= 3 and logp > 2.8) else "Inactive (0.81)"
     mutagen = "Active (0.83)" if any(a in matched_alerts for a in ["Nitro Group", "Epoxide Aziridine", "Hydrazine", "Polycyclic Aromatic"]) else "Inactive (0.77)"
@@ -234,7 +304,7 @@ def predict_protox_profile(mol, name):
 if run_tox:
     lines = [line.strip() for line in tox_input.strip().split("\n") if line.strip()]
     if not lines:
-        st.warning("Please enter at least one SMILES string or search a medicine name above.")
+        st.warning("Please enter at least one SMILES string or select a medicine name above.")
     else:
         tox_rows = []
         valid_mols = []
