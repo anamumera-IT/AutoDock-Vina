@@ -16,8 +16,15 @@ def missing_page(file_name):
         st.info(f"Apne repo ke root folder (jahan `app.py` hai) mein `{file_name}` upload karein, yeh tab khud chalne lagega.")
     return _render
 
+# --- YAHAN PASTE KIYA HAI (@st.cache_data) ---
+@st.cache_data(ttl=3600, max_entries=50)
+def check_file_exists(file_name):
+    return os.path.exists(file_name)
+
+# --- YAHAN PASTE KIYA HAI (@st.cache_resource) ---
+@st.cache_resource
 def get_page(file_name, title, icon):
-    if os.path.exists(file_name):
+    if check_file_exists(file_name):
         return st.Page(file_name, title=title, icon=icon)
     return st.Page(missing_page(file_name), title=title, icon=icon, url_path=file_name.replace(".py", ""))
 
