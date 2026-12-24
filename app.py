@@ -1,4 +1,5 @@
 import os
+import pubchempy as pcp
 import pandas as pd
 import streamlit as st
 from rdkit import Chem
@@ -84,7 +85,7 @@ st.divider()
 # MODULE 4: PROTOX-3.0 TOXICITY ANALYSIS
 # ==========================================
 st.subheader("☠️ ProTox-3.0 — In-Silico Chemical & Organ Toxicity Prediction")
-st.caption("Predicts Acute Oral Toxicity (LD50 & GHS Class 1–6), Organ Toxicity, and Tox21 Endpoints using structural toxicophore models.")
+st.caption("Predicts Acute Oral Toxicity (LD50 & GHS Class 1–6), Organ Toxicity, and Tox21 Endpoints.")
 
 EXAMPLE_TOX_SMILES = (
     "CC(=O)Oc1ccccc1C(=O)O Aspirin\n"
@@ -94,10 +95,52 @@ EXAMPLE_TOX_SMILES = (
 )
 
 if "tox_smiles_box" not in st.session_state:
-    # Agar Compound Search se SMILES aaye hon toh unhe bhi pick kar le
     st.session_state.tox_smiles_box = st.session_state.get("smiles_box", EXAMPLE_TOX_SMILES)
 
-t_col1, t_col2, t_col3, _ = st.columns([1.4, 0.8, 1.1, 2.5])
+# ==========================================
+# NEW FEATURE: AUTO-FETCH SMILES BY MEDICINE NAME
+# ==========================================
+st.markdown("##### 🔎 Don't have SMILES? Search Medicine Name to Auto-Fetch SMILES:")
+s_col1, s_col2, _ = st.columns([3.0, 1.3, 2.0])
+with s_col1:
+    med_name_input = st.text_input(
+        "Medicine Name",
+        placeholder="Enter any medicine name (e.g., Metformin, Atorvastatin, Panadol, Ivermectin)...",
+        label_visibility="collapsed",
+        key="protox_med_search"
+    )
+with s_col2:
+    fetch_btn = st.button("➕ Fetch & Add SMILES", use_container_width=True)
+
+if fetch_btn:
+    if not med_name_input.strip():
+        st.warning("Please enter a medicine or compound name first.")
+    else:
+        raw_name = med_name_input.strip()
+        lookup_name = "Paracetamol" if raw_name.lower() == "panadol" else raw_name
+        with st.spinner(f"Searching PubChem for '{raw_name}'..."):
+            try:
+                found = pcp.get_compounds(lookup_name, "name")
+                if found:
+                    smi = found[0].canonical_smiles or found[0].isomeric_smiles
+                    if smi:
+                        clean_label = raw_name.replace(" ", "_")
+                        new_entry = f"{smi} {clean_label}"
+                        current_text = st.session_state.tox_smiles_box.strip()
+                        st.session_state.tox_smiles_box = f"{current_text}\n{new_entry}".strip() if current_text else new_entry
+                        st.success(f"✅ `{raw_name}` ka SMILES fetch ho kar box mein add ho gaya hai!")
+                        st.rerun()
+                    else:
+                        st.error(f"❌ `{raw_name}` ka SMILES PubChem par available nahi hai.")
+                else:
+                    st.error(f"❌ `{raw_name}` naam ka koi compound nahi mila. Spelling check karein.")
+            except Exception as e:
+                st.error(f"⚠️ Error fetching `{raw_name}`: {str(e)}")
+
+st.markdown("---")
+
+# Action Buttons
+t_col1, t_col2, t_col3, _ = st.columns([1.4, 0.8, 1.2, 2.5])
 with t_col1:
     if st.button("📋 Fill with an example"):
         st.session_state.tox_smiles_box = EXAMPLE_TOX_SMILES
@@ -191,7 +234,7 @@ def predict_protox_profile(mol, name):
 if run_tox:
     lines = [line.strip() for line in tox_input.strip().split("\n") if line.strip()]
     if not lines:
-        st.warning("Please enter at least one SMILES string or click 'Fill with an example'.")
+        st.warning("Please enter at least one SMILES string or search a medicine name above.")
     else:
         tox_rows = []
         valid_mols = []
