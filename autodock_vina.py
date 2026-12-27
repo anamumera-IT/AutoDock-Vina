@@ -4,18 +4,42 @@ import subprocess
 import tempfile
 import streamlit as st
 
+def sanitize_pdbqt(raw_bytes, is_receptor=True):
+    """Cleans and formats PDBQT files using OpenBabel so Vina never crashes."""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        in_path = os.path.join(tmpdir, "input.pdbqt")
+        out_path = os.path.join(tmpdir, "clean.pdbqt")
+
+        with open(in_path, "wb") as f:
+            f.write(raw_bytes)
+
+        # -xr creates a rigid receptor (strips ROOT/BRANCH); ligand keeps torsion tree
+        cmd = ["obabel", "-ipdbqt", in_path, "-opdbqt", "-O", out_path]
+        if is_receptor:
+            cmd.append("-xr")
+
+        res = subprocess.run(cmd, capture_output=True, text=True)
+        if res.returncode != 0 or not os.path.exists(out_path):
+            raise RuntimeError(f"File format error: {res.stderr}")
+
+        with open(out_path, "rb") as f:
+            return f.read()
+
 # --- OPTIMIZED CRASH-PROOF DOCKING FUNCTION ---
 @st.cache_data(ttl=600, max_entries=2, show_spinner=False)
 def run_vina_docking(receptor_bytes, ligand_bytes, cx, cy, cz, sx, sy, sz, exhaustiveness):
+    clean_rec = sanitize_pdbqt(receptor_bytes, is_receptor=True)
+    clean_lig = sanitize_pdbqt(ligand_bytes, is_receptor=False)
+
     with tempfile.TemporaryDirectory() as tmpdir:
         rec_path = os.path.join(tmpdir, "receptor.pdbqt")
         lig_path = os.path.join(tmpdir, "ligand.pdbqt")
         out_path = os.path.join(tmpdir, "output_poses.pdbqt")
 
         with open(rec_path, "wb") as f:
-            f.write(receptor_bytes)
+            f.write(clean_rec)
         with open(lig_path, "wb") as f:
-            f.write(ligand_bytes)
+            f.write(clean_lig)
 
         cmd = [
             "vina",
@@ -34,20 +58,15 @@ def run_vina_docking(receptor_bytes, ligand_bytes, cx, cy, cz, sx, sy, sz, exhau
 
         res = subprocess.run(cmd, capture_output=True, text=True)
         if res.returncode != 0:
-            raise RuntimeError(f"AutoDock Vina Error:\n{res.stderr or res.stdout}")
+            clean_err = res.stderr.split("Please report bugs")[0].strip()
+            raise RuntimeError(f"Docking failed: {clean_err}")
 
         with open(out_path, "rb") as f:
             result_bytes = f.read()
 
         gc.collect()
         return result_bytes
-# -----------------------------------------
-
-# ==========================================
-# MODULE 2: AUTODOCK VINA WEB APP
-# ==========================================
-# st.subheader("🧬 AutoDock Vina Web App")
-# st.write("Perform online molecular docking using the official Scripps AutoDock Vina.")
+# ----------------------------------------------
 
 # File Uploader Section
 col_up1, col_up2 = st.columns(2)
@@ -73,7 +92,7 @@ exhaustiveness = st.slider("Exhaustiveness (Accuracy)", min_value=4, max_value=1
 
 if st.button("🚀 Start Docking", type="primary"):
     if receptor_file and ligand_file:
-        with st.spinner("Docking in progress... Please wait a moment..."):
+        with st.spinner("Cleaning files & running docking... Please wait..."):
             try:
                 poses_data = run_vina_docking(
                     receptor_file.getvalue(),
@@ -84,7 +103,6 @@ if st.button("🚀 Start Docking", type="primary"):
 
                 st.success("🎉 Docking Completed Successfully!")
 
-                # Download Button for Results
                 st.download_button(
                     label="📥 Download Docking Results (.pdbqt)",
                     data=poses_data,
@@ -92,7 +110,7 @@ if st.button("🚀 Start Docking", type="primary"):
                     mime="text/plain"
                 )
             except Exception as e:
-                st.error(f"An error occurred:\n{str(e)}")
+                st.error(str(e))
             finally:
                 gc.collect()
     else:
