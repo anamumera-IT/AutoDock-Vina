@@ -1,10 +1,10 @@
 import gc
 import os
+import subprocess
 import tempfile
 import streamlit as st
-from vina import Vina
 
-# --- OPTIMIZED CACHED DOCKING FUNCTION ---
+# --- OPTIMIZED CRASH-PROOF DOCKING FUNCTION ---
 @st.cache_data(ttl=600, max_entries=2, show_spinner=False)
 def run_vina_docking(receptor_bytes, ligand_bytes, cx, cy, cz, sx, sy, sz, exhaustiveness):
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -17,20 +17,29 @@ def run_vina_docking(receptor_bytes, ligand_bytes, cx, cy, cz, sx, sy, sz, exhau
         with open(lig_path, "wb") as f:
             f.write(ligand_bytes)
 
-        v = Vina(sf_name='vina', cpu=2, verbosity=0)
-        try:
-            v.set_receptor(rec_path)
-            v.set_ligand_from_file(lig_path)
-            v.compute_vina_maps(center=[cx, cy, cz], box_size=[sx, sy, sz])
-            v.dock(exhaustiveness=exhaustiveness, n_poses=9)
-            v.write_poses(out_path, n_poses=9, overwrite=True)
+        cmd = [
+            "vina",
+            "--receptor", rec_path,
+            "--ligand", lig_path,
+            "--center_x", str(cx),
+            "--center_y", str(cy),
+            "--center_z", str(cz),
+            "--size_x", str(sx),
+            "--size_y", str(sy),
+            "--size_z", str(sz),
+            "--exhaustiveness", str(exhaustiveness),
+            "--cpu", "1",
+            "--out", out_path
+        ]
 
-            with open(out_path, "rb") as f:
-                result_bytes = f.read()
-        finally:
-            del v
-            gc.collect()
+        res = subprocess.run(cmd, capture_output=True, text=True)
+        if res.returncode != 0:
+            raise RuntimeError(f"AutoDock Vina Error:\n{res.stderr or res.stdout}")
 
+        with open(out_path, "rb") as f:
+            result_bytes = f.read()
+
+        gc.collect()
         return result_bytes
 # -----------------------------------------
 
@@ -83,7 +92,7 @@ if st.button("🚀 Start Docking", type="primary"):
                     mime="text/plain"
                 )
             except Exception as e:
-                st.error(f"An error occurred: {str(e)}")
+                st.error(f"An error occurred:\n{str(e)}")
             finally:
                 gc.collect()
     else:
