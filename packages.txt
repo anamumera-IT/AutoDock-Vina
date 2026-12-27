@@ -1,9 +1,11 @@
-swig
-libboost-all-dev
-
+#swig
+#libboost-all-dev
+#autodock-vina
+#openbabel
+#libxrender1
+#libxext6
 autodock-vina
 openbabel
-
 libxrender1
 libxext6
 
