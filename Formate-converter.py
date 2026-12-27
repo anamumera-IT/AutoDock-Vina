@@ -5,7 +5,7 @@ import tempfile
 import streamlit as st
 
 def clean_pdb_content(raw_bytes, remove_water=True, remove_hetatm=True):
-    """Removes water (HOH) and non-protein HETATM ligands from a raw PDB file."""
+    """Remove water molecules (HOH) and non-protein HETATM ligands from a raw PDB file."""
     lines = raw_bytes.decode("utf-8", errors="ignore").splitlines()
     cleaned = []
     het_coords = []
@@ -14,6 +14,7 @@ def clean_pdb_content(raw_bytes, remove_water=True, remove_hetatm=True):
         rec_type = line[:6].strip()
         res_name = line[17:20].strip() if len(line) >= 20 else ""
 
+        # Collect coordinates of the bound ligand (excluding water and modified residues) for Grid Box estimation
         if rec_type == "HETATM" and res_name not in ("HOH", "WAT", "TPO"):
             try:
                 x = float(line[30:38])
@@ -30,6 +31,7 @@ def clean_pdb_content(raw_bytes, remove_water=True, remove_hetatm=True):
 
         cleaned.append(line)
 
+    # Calculate the geometric center of the co-crystallized ligand
     center = None
     if het_coords:
         cx = round(sum(c[0] for c in het_coords) / len(het_coords), 2)
@@ -39,32 +41,20 @@ def clean_pdb_content(raw_bytes, remove_water=True, remove_hetatm=True):
 
     return "\n".join(cleaned).encode("utf-8"), center
 
-def extract_bound_ligand(raw_bytes):
-    """Extracts co-crystallized ligand (HETATM excluding water) from a PDB file."""
-    lines = raw_bytes.decode("utf-8", errors="ignore").splitlines()
-    lig_lines = [
-        line for line in lines
-        if line[:6].strip() == "HETATM" and line[17:20].strip() not in ("HOH", "WAT", "TPO")
-    ]
-    if not lig_lines:
-        return None
-    lig_lines.append("END")
-    return "\n".join(lig_lines).encode("utf-8")
-
 def convert_to_pdbqt(input_bytes=None, filename=None, smiles_text=None, mol_type="Ligand (Small Molecule)", add_h=True, ph_val=7.4):
-    """Converts any molecular file format or SMILES string to valid AutoDock Vina PDBQT."""
+    """Convert any molecular file format or SMILES string into a valid AutoDock Vina PDBQT file."""
     with tempfile.TemporaryDirectory() as tmpdir:
         out_path = os.path.join(tmpdir, "converted.pdbqt")
 
         if smiles_text:
+            # Generate 3D coordinates directly from the SMILES string
             cmd = ["obabel", f"-:{smiles_text.strip()}", "-opdbqt", "-O", out_path, "--gen3d"]
         else:
             ext = os.path.splitext(filename)[1].lower().lstrip(".")
-            
-            # Fix for flat PDBQT files missing ROOT/ENDROOT tags (like PyRx exports)
+
+            # Handle flat PDBQT files missing ROOT/ENDROOT tags (e.g., exported from PyRx)
             if ext == "pdbqt" and b"ROOT" not in input_bytes:
                 ext = "pdb"
-                # Strip PDBQT-specific columns (partial charge & AutoDock atom type) so OpenBabel reads pure PDB coords
                 clean_lines = []
                 for line in input_bytes.decode("utf-8", errors="ignore").splitlines():
                     if line.startswith(("ATOM", "HETATM")):
@@ -81,14 +71,17 @@ def convert_to_pdbqt(input_bytes=None, filename=None, smiles_text=None, mol_type
             cmd = ["obabel", f"-i{ext}", in_path, "-opdbqt", "-O", out_path]
 
             if mol_type == "Receptor (Protein)":
+                # Export as a rigid receptor without torsion trees
                 cmd.append("-xr")
             elif ext not in ("pdb", "pdbqt", "mol2"):
-                # Only generate 3D if input might be 2D (like SDF/MOL)
+                # Generate 3D coordinates for 2D chemical formats such as SDF or MOL
                 cmd.append("--gen3d")
 
+        # Add polar hydrogens according to the specified physiological pH
         if add_h:
             cmd.extend(["-p", str(ph_val)])
 
+        # Compute Gasteiger partial charges required for AutoDock Vina scoring
         cmd.extend(["--partialcharge", "gasteiger"])
 
         res = subprocess.run(cmd, capture_output=True, text=True)
@@ -99,7 +92,7 @@ def convert_to_pdbqt(input_bytes=None, filename=None, smiles_text=None, mol_type
             pdbqt_data = f.read()
 
         if b"ATOM" not in pdbqt_data and b"HETATM" not in pdbqt_data:
-            raise ValueError("Converted file mein koi atoms nahi mile. Input file check karein.")
+            raise ValueError("No valid atoms were found in the converted file. Please verify your input file.")
 
         gc.collect()
         return pdbqt_data
@@ -130,16 +123,14 @@ with col2:
 
 remove_water = True
 remove_hetatm = True
-extract_lig_opt = False
 
+# Display protein cleanup options when Receptor is selected
 if mol_type == "Receptor (Protein)":
-    c1, c2, c3 = st.columns(3)
+    c1, c2 = st.columns(2)
     with c1:
         remove_water = st.checkbox("Remove Water Molecules (HOH)", value=True)
     with c2:
         remove_hetatm = st.checkbox("Remove Bound Ligands (HETATM)", value=True)
-    with c3:
-        extract_lig_opt = st.checkbox("Also Extract Bound Ligand (.pdbqt)", value=True)
 
 uploaded_file = None
 smiles_input = ""
@@ -151,31 +142,21 @@ if input_mode == "Upload File":
     )
 else:
     if mol_type == "Receptor (Protein)":
-        st.warning("SMILES sirf Ligand (small molecules) ke liye hota hai. Receptor ke liye file upload karein.")
+        st.warning("SMILES input is only supported for Ligands (small molecules). Please upload a structure file for a Receptor.")
     else:
         smiles_input = st.text_input("Enter SMILES String", placeholder="e.g., CCOC(=O)C1=C(COCCN)NC(C)=C(C1C2=CC=CC=C2Cl)C(=O)OC")
 
 if st.button("⚙️ Convert to PDBQT", type="primary"):
     if input_mode == "Upload File" and uploaded_file is not None:
-        with st.spinner("Processing & converting to PDBQT..."):
+        with st.spinner("Processing and converting to PDBQT..."):
             try:
                 raw_data = uploaded_file.getvalue()
                 ext = os.path.splitext(uploaded_file.name)[1].lower()
                 base_name = os.path.splitext(uploaded_file.name)[0]
                 pocket_center = None
-                extracted_lig_pdbqt = None
 
+                # Clean raw PDB protein structures before conversion
                 if mol_type == "Receptor (Protein)" and ext == ".pdb":
-                    if extract_lig_opt:
-                        lig_pdb = extract_bound_ligand(raw_data)
-                        if lig_pdb:
-                            extracted_lig_pdbqt = convert_to_pdbqt(
-                                input_bytes=lig_pdb,
-                                filename="bound_ligand.pdb",
-                                mol_type="Ligand (Small Molecule)",
-                                add_h=add_h,
-                                ph_val=ph_val
-                            )
                     raw_data, pocket_center = clean_pdb_content(
                         raw_data,
                         remove_water=remove_water,
@@ -203,30 +184,20 @@ if st.button("⚙️ Convert to PDBQT", type="primary"):
                     preview = "\n".join(pdbqt_bytes.decode("utf-8", errors="ignore").splitlines()[:20])
                     st.code(preview, language="text")
 
-                dl_col1, dl_col2 = st.columns(2)
-                with dl_col1:
-                    st.download_button(
-                        label=f"📥 Download {base_name}.pdbqt",
-                        data=pdbqt_bytes,
-                        file_name=f"{base_name}.pdbqt",
-                        mime="text/plain"
-                    )
-                if extracted_lig_pdbqt:
-                    with dl_col2:
-                        st.download_button(
-                            label=f"📥 Download {base_name}_bound_ligand.pdbqt",
-                            data=extracted_lig_pdbqt,
-                            file_name=f"{base_name}_bound_ligand.pdbqt",
-                            mime="text/plain"
-                        )
+                st.download_button(
+                    label=f"📥 Download {base_name}.pdbqt",
+                    data=pdbqt_bytes,
+                    file_name=f"{base_name}.pdbqt",
+                    mime="text/plain"
+                )
             except Exception as e:
                 st.error(str(e))
 
     elif input_mode == "Paste SMILES String (Ligand Only)" and smiles_input.strip():
         if mol_type == "Receptor (Protein)":
-            st.error("Please select 'Ligand (Small Molecule)' when using SMILES.")
+            st.error("Please select 'Ligand (Small Molecule)' when using SMILES input.")
         else:
-            with st.spinner("Generating 3D structure & converting to PDBQT..."):
+            with st.spinner("Generating 3D structure and converting to PDBQT..."):
                 try:
                     pdbqt_bytes = convert_to_pdbqt(
                         smiles_text=smiles_input,
