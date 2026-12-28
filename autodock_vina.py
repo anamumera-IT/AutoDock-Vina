@@ -52,7 +52,7 @@ def run_vina_docking(receptor_bytes, ligand_bytes, cx, cy, cz, sx, sy, sz, exhau
             "--size_y", str(sy),
             "--size_z", str(sz),
             "--exhaustiveness", str(exhaustiveness),
-            "--cpu", "4",
+            "--cpu", "1",
             "--out", out_path
         ]
 
